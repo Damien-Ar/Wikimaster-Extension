@@ -1,6 +1,6 @@
 /**
- * Mises en vente faites dans l'interface du site : le script en monde MAIN observe les
- * POST /api/marketplace et transmet ce message à l'extension.
+ * Appels du site observés par le script en monde MAIN (mises en vente, paquets ouverts).
+ * Ce module ne dépend de rien : il est inclus dans le script injecté dans la page.
  */
 
 /** Marque des messages window.postMessage échangés entre les deux mondes du script de contenu. */
@@ -22,6 +22,16 @@ export function isListingCreation(method: string | undefined, url: string, origi
   try {
     const parsed = new URL(url, origin);
     return parsed.origin === origin && parsed.pathname.replace(/\/$/, '') === '/api/marketplace';
+  } catch {
+    return false;
+  }
+}
+
+/** Ouverture de paquet : /api/packs/open sur le site (comme isPacksOpenApi du legacy). */
+export function isPackOpening(url: string, origin: string): boolean {
+  try {
+    const parsed = new URL(url, origin);
+    return parsed.origin === origin && parsed.pathname.replace(/\/$/, '') === '/api/packs/open';
   } catch {
     return false;
   }

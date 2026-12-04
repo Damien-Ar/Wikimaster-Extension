@@ -1,6 +1,6 @@
-import { isPackOpening } from '@/lib/collection/packs';
 import {
   isListingCreation,
+  isPackOpening,
   listingIdFromResponse,
   PAGE_MESSAGE_SOURCE,
   parseListingPayload,

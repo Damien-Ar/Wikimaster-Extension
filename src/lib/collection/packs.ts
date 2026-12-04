@@ -3,6 +3,8 @@ import type { WikiMasterDB } from '../db/db';
 import { raritySchema, type Card, type Copy, type Tag } from '../db/schemas';
 import { enqueueCollectionCopies } from '../prices/queue';
 
+export { isPackOpening } from '../market/siteListing';
+
 /**
  * Réponse de POST /api/packs/open (ouverture d'un paquet sur le site).
  * cards[] : cartes du catalogue tirées (id = card_id), avec user_card_id = id du nouvel exemplaire.
@@ -135,12 +137,3 @@ export async function applyPackOpening(db: WikiMasterDB, json: unknown, now: num
   return { added, updated: pack.copies.length - added, pricesQueued };
 }
 
-/** Ouverture de paquet : /api/packs/open sur le site (comme isPacksOpenApi du legacy). */
-export function isPackOpening(url: string, origin: string): boolean {
-  try {
-    const parsed = new URL(url, origin);
-    return parsed.origin === origin && parsed.pathname.replace(/\/$/, '') === '/api/packs/open';
-  } catch {
-    return false;
-  }
-}
