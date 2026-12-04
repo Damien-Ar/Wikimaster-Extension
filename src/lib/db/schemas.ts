@@ -15,6 +15,9 @@ export const copySchema = z.object({
   card_id: id,
   rarity: raritySchema,
   shiny: z.boolean(),
+  /** Exemplaire mis en favori sur le site. */
+  starred: z.boolean(),
+  /** Date d'obtention (obtained_at côté site). */
   added_at: timestamp,
   tags: z.array(z.string().min(1)),
   /** Nom et image de la carte, gardés pour nos propres écrans. */

@@ -35,6 +35,7 @@ describe('base WikiMasters', () => {
       card_id: CARD,
       rarity: 'SR',
       shiny: false,
+      starred: true,
       added_at: 1_700_000_000_000,
       tags: ['échange', 'favori'],
       name: 'Tour Eiffel',

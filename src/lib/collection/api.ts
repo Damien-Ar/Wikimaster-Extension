@@ -17,7 +17,11 @@ export const collectionEntrySchema = z.object({
   id: z.string().min(1),
   card_id: z.string().min(1).optional(),
   is_shiny: z.boolean().optional().default(false),
-  created_at: z.string(),
+  starred: z.boolean().optional().default(false),
+  /** Nombre d'exemplaires regroupés dans l'entrée (1 en pratique avec sort=added). */
+  count: z.number().int().positive().optional().default(1),
+  /** Date d'obtention de l'exemplaire. */
+  obtained_at: z.string(),
   tags: z.array(tagSchema).nullish(),
   card: z.object({
     id: z.string().min(1),
@@ -31,7 +35,8 @@ export type CollectionEntry = z.infer<typeof collectionEntrySchema>;
 export const collectionPageSchema = z.object({
   /** Entrées brutes ; chacune est validée à part pour qu'une ligne inattendue ne bloque pas la page. */
   collection: z.array(z.unknown()),
-  total: z.number().int().nonnegative().optional(),
+  /** null avec stats=0. */
+  total: z.number().int().nonnegative().nullish(),
 });
 
 export type CollectionSort = 'added' | 'rarity';
@@ -42,12 +47,13 @@ export function collectionPagePath(page: number, sort: CollectionSort = 'added')
 
 /** Convertit une entrée de l'API en ligne de la table copies. */
 export function entryToCopy(entry: CollectionEntry): Copy {
-  const addedAt = Date.parse(entry.created_at);
+  const addedAt = Date.parse(entry.obtained_at);
   return {
     copy_id: entry.id,
     card_id: entry.card_id ?? entry.card.id,
     rarity: entry.card.rarity,
     shiny: entry.is_shiny,
+    starred: entry.starred,
     added_at: Number.isFinite(addedAt) ? addedAt : 0,
     tags: [...new Set((entry.tags ?? []).map((t) => t.name.trim()).filter(Boolean))],
     name: entry.card.wikipedia_title,
@@ -59,6 +65,8 @@ export type ParsedCollectionPage = {
   copies: Copy[];
   /** Entrées ignorées car leur forme ne correspond pas au schéma. */
   rejected: { index: number; issues: string }[];
+  /** Entrées avec count > 1 : une seule ligne est écrite, à traiter si le cas se présente. */
+  grouped: number;
   total: number | null;
 };
 
@@ -66,14 +74,18 @@ export function parseCollectionPage(json: unknown): ParsedCollectionPage {
   const page = collectionPageSchema.parse(json);
   const copies: Copy[] = [];
   const rejected: ParsedCollectionPage['rejected'] = [];
+  let grouped = 0;
 
   page.collection.forEach((raw, index) => {
     const result = collectionEntrySchema.safeParse(raw);
-    if (result.success) copies.push(entryToCopy(result.data));
+    if (result.success) {
+      copies.push(entryToCopy(result.data));
+      if (result.data.count > 1) grouped += 1;
+    }
     else rejected.push({ index, issues: z.prettifyError(result.error) });
   });
 
-  return { copies, rejected, total: page.total ?? null };
+  return { copies, rejected, grouped, total: page.total ?? null };
 }
 
 export async function fetchCollectionPage(

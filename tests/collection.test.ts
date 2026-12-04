@@ -3,6 +3,7 @@ import { NotLoggedInError, RateLimitedError, type FetchLike } from '../src/lib/a
 import { collectionPagePath, parseCollectionPage } from '../src/lib/collection/api';
 import { loadFirstCollectionPage } from '../src/lib/collection/load';
 import { createDb, type WikiMasterDB } from '../src/lib/db';
+import realPage from './fixtures/my-collection-page.json';
 
 const CARD = '0b8f3a52-6c1d-4f4e-9a57-2f0c1e7d9b10';
 
@@ -12,7 +13,7 @@ const entry = (n: number, overrides: Record<string, unknown> = {}) => ({
   starred: false,
   is_shiny: false,
   count: 1,
-  created_at: '2026-11-30T10:00:00.000Z',
+  obtained_at: '2026-11-30T10:00:00.000Z',
   tags: [{ id: 't1', name: 'Échange', color: '#f00' }],
   card: {
     id: CARD,
@@ -42,12 +43,37 @@ describe('réponse de /api/my-collection', () => {
         card_id: CARD,
         rarity: 'SR',
         shiny: true,
+        starred: false,
         added_at: Date.parse('2026-11-30T10:00:00.000Z'),
         tags: ['Échange'],
         name: 'Tour Eiffel',
         image_url: 'https://upload.wikimedia.org/eiffel.jpg',
       },
     ]);
+  });
+
+  it('lit une vraie réponse du site (total null avec stats=0)', () => {
+    const { copies, rejected, grouped, total } = parseCollectionPage(realPage);
+    expect(rejected).toEqual([]);
+    expect(grouped).toBe(0);
+    expect(total).toBeNull();
+    expect(copies).toEqual([
+      {
+        copy_id: '339f133f-3e52-4171-ac66-cd87792a0462',
+        card_id: '898cb1f2-ff6c-4aa1-9336-90f8adbfab39',
+        rarity: 'C',
+        shiny: false,
+        starred: false,
+        added_at: Date.parse('2026-12-04T19:02:08.099865+00:00'),
+        tags: [],
+        name: 'Ayala Pines',
+        image_url: realPage.collection[0]!.card.image_url,
+      },
+    ]);
+  });
+
+  it('compte les entrées qui regroupent plusieurs exemplaires', () => {
+    expect(parseCollectionPage({ collection: [entry(1, { count: 3 })] }).grouped).toBe(1);
   });
 
   it('accepte les étiquettes imbriquées et une image absente', () => {

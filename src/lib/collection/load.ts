@@ -19,6 +19,9 @@ export async function loadFirstCollectionPage(db: WikiMasterDB, fetchImpl?: Fetc
   if (page.rejected.length) {
     console.warn('[WikiMasters] entrées de collection ignorées', page.rejected);
   }
+  if (page.grouped) {
+    console.warn(`[WikiMasters] ${page.grouped} entrée(s) avec count > 1 : une seule ligne écrite pour chacune`);
+  }
   await db.copies.bulkPut(page.copies);
   return { saved: page.copies.length, rejected: page.rejected.length, total: page.total };
 }
