@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { loadFirstCollectionPage } from '@/lib/collection/load';
 import { db } from '@/lib/db';
 import { loadCollection } from '@/lib/collection/loadAll';
+import { applyPackOpening } from '@/lib/collection/packs';
 import type { CollectionLoadOptions } from '@/lib/collection/loadAll';
 import type { Rarity } from '@/lib/db/schemas';
 import type { CollectionJob, CollectionStatus, EnqueueResponse, LoadFirstPageResponse, Request } from '@/lib/messages';
@@ -153,6 +154,15 @@ export default defineBackground(() => {
         return reply(recordListing(db, message.sale).then(() => null), sendResponse, 'enregistrement de la vente impossible');
       case 'sale:listed-by-site':
         return reply(recordSiteListing(db, message.sale), sendResponse, 'suivi de la vente impossible');
+      case 'packs:opened':
+        return reply(
+          applyPackOpening(db, message.response).then((result) => {
+            if (result.pricesQueued) runWorker();
+            return result;
+          }),
+          sendResponse,
+          'ajout du paquet impossible',
+        );
       case 'sale:not-owned':
         return reply(forgetCard(db, message.card_id).then(() => null), sendResponse, 'mise à jour de la collection impossible');
       case 'prices:status':

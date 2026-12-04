@@ -1,8 +1,18 @@
-import { isListingCreation, listingIdFromResponse, PAGE_MESSAGE_SOURCE, parseListingPayload, type SiteListingMessage } from '@/lib/market/siteListing';
+import { isPackOpening } from '@/lib/collection/packs';
+import {
+  isListingCreation,
+  listingIdFromResponse,
+  PAGE_MESSAGE_SOURCE,
+  parseListingPayload,
+  type PackOpenedMessage,
+  type SiteListingMessage,
+} from '@/lib/market/siteListing';
 
 /**
- * Monde MAIN : observe les mises en vente faites dans l'interface du site (fetch et XHR),
- * comme bridge/intercept.js du legacy. Ne modifie ni la requête ni la réponse.
+ * Monde MAIN : observe certains appels du site (fetch et XHR), comme bridge/intercept.js du legacy,
+ * sans modifier ni la requête ni la réponse :
+ * - POST /api/marketplace : mise en vente faite dans l'interface du site ;
+ * - /api/packs/open : paquet ouvert, ses cartes rejoignent la collection.
  * Les ventes faites par le bouton de l'extension partent du monde isolé et ne passent pas ici.
  */
 export default defineContentScript({
@@ -24,6 +34,12 @@ export default defineContentScript({
       window.postMessage(message, origin);
     }
 
+    function reportPack(responseJson: unknown) {
+      if (!responseJson) return;
+      const message: PackOpenedMessage = { source: PAGE_MESSAGE_SOURCE, type: 'packs-opened', response: responseJson };
+      window.postMessage(message, origin);
+    }
+
     const originalFetch = window.fetch;
     window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
       const promise = originalFetch.call(this, input, init);
@@ -31,7 +47,13 @@ export default defineContentScript({
         const request = input instanceof Request ? input : null;
         const url = request ? request.url : String(input);
         const method = init?.method ?? request?.method;
-        if (isListingCreation(method, url, origin)) {
+        if (isPackOpening(url, origin)) {
+          promise
+            .then(async (response) => {
+              if (response.ok) reportPack(await response.clone().json().catch(() => null));
+            })
+            .catch(() => {});
+        } else if (isListingCreation(method, url, origin)) {
           const bodyPromise: Promise<unknown> =
             init?.body !== undefined ? Promise.resolve(init.body) : request ? request.clone().text() : Promise.resolve(null);
           promise
@@ -59,7 +81,20 @@ export default defineContentScript({
     proto.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
       try {
         const info = meta.get(this);
-        if (info && isListingCreation(info.method, info.url, origin)) {
+        if (info && isPackOpening(info.url, origin)) {
+          this.addEventListener(
+            'load',
+            () => {
+              if (this.status < 200 || this.status >= 300) return;
+              try {
+                reportPack(JSON.parse(this.responseText));
+              } catch {
+                // réponse non JSON
+              }
+            },
+            { once: true },
+          );
+        } else if (info && isListingCreation(info.method, info.url, origin)) {
           this.addEventListener(
             'load',
             () => {

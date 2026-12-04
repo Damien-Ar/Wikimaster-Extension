@@ -52,6 +52,18 @@ export function listingIdFromResponse(json: unknown): string | null {
   return typeof id === 'string' && id ? id : null;
 }
 
+/** Paquet ouvert sur le site : la réponse brute est transmise, l'extension la valide. */
+export type PackOpenedMessage = {
+  source: typeof PAGE_MESSAGE_SOURCE;
+  type: 'packs-opened';
+  response: unknown;
+};
+
+export function isPackOpenedMessage(data: unknown): data is PackOpenedMessage {
+  const msg = data as Partial<PackOpenedMessage> | null;
+  return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'packs-opened' && msg.response !== undefined;
+}
+
 export function isSiteListingMessage(data: unknown): data is SiteListingMessage {
   const msg = data as Partial<SiteListingMessage> | null;
   return (
