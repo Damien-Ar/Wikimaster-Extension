@@ -151,6 +151,12 @@ describe('mise en vente', () => {
     expect(s.calls).toHaveLength(0);
   });
 
+  it('reconnaît la limite d’enchères actives', async () => {
+    const message = "Limite de 5 enchères actives atteinte. Annulez ou attendez la fin d'une vente pour en lancer une nouvelle.";
+    const s = site({ post: () => new Response(JSON.stringify({ error: message }), { status: 400 }) });
+    expect(await createListing(request(), { fetchImpl: s.fetchImpl })).toEqual({ kind: 'auction-limit', limit: 5, message });
+  });
+
   it('remonte l’erreur du site', async () => {
     const s = site({ post: () => new Response(JSON.stringify({ error: 'Solde insuffisant' }), { status: 400 }) });
     expect(await createListing(request(), { fetchImpl: s.fetchImpl })).toEqual({

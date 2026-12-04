@@ -26,6 +26,8 @@ export type ListingOutcome =
   | { kind: 'needs-starred'; copy_id: string; stale: string[] }
   | { kind: 'not-owned'; message: string }
   | { kind: 'already-listed'; message: string }
+  /** Le site refuse : nombre maximal d'enchères actives atteint. */
+  | { kind: 'auction-limit'; limit: number | null; message: string }
   | { kind: 'error'; message: string; ownershipError: boolean; stale: string[] };
 
 export type ListingProgress = 'resolving-id' | 'refreshing-id' | 'submitting';
@@ -48,6 +50,14 @@ const isOwnershipError = (json: unknown) => {
   const message = String(body?.error ?? body?.message ?? '').toLocaleLowerCase('fr');
   return message.includes('vous ne possédez pas cette carte') || message.includes('vous ne possedez pas cette carte');
 };
+
+/** « Limite de 5 enchères actives atteinte… » : renvoie la limite et le message du site. */
+export function auctionLimit(message: unknown): { limit: number | null; message: string } | null {
+  if (typeof message !== 'string') return null;
+  const match = message.match(/limite de (d+)s+ench[eè]res/i);
+  if (!match) return null;
+  return { limit: Number(match[1]), message };
+}
 
 export async function createListing(
   request: ListingRequest,
@@ -164,6 +174,8 @@ export async function createListing(
 
     if (!res.ok) {
       const body = json as { error?: unknown; message?: unknown } | null;
+      const limit = auctionLimit(body?.error ?? body?.message);
+      if (limit) return { kind: 'auction-limit', limit: limit.limit, message: limit.message };
       return {
         kind: 'error',
         message: String(body?.error ?? body?.message ?? `HTTP ${res.status}`),

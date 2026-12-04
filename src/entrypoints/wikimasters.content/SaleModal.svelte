@@ -8,6 +8,7 @@
   let { onClose }: { onClose: () => void } = $props();
 
   // Reprise de la fenêtre « Cartes les plus chères » de l'ancienne extension (features/ranking.js).
+  // Durées du site (24 h n'existe pas, contrairement au legacy).
   const DURATIONS: [number, string][] = [
     [10, '10 min'],
     [30, '30 min'],
@@ -15,7 +16,6 @@
     [180, '3 h'],
     [360, '6 h'],
     [720, '12 h'],
-    [1440, '24 h'],
   ];
   const PAGE_SIZE = 50;
   const UNTAGGED = '__untagged__';
@@ -147,6 +147,14 @@
         await send({ type: 'sale:not-owned', card_id: row.card_id }).catch(() => {});
         row.copies = [];
         buttons[row.card_id] = { label: 'Plus possédée', state: 'success', title: 'Cette carte n’est plus dans ta collection.', unowned: true };
+        return;
+      case 'auction-limit':
+        // Rien n'a changé côté collection : on pourra réessayer après la fin d'une vente.
+        buttons[row.card_id] = {
+          label: outcome.limit ? `Limite d'enchères (${outcome.limit})` : "Limite d'enchères",
+          state: 'error',
+          title: outcome.message,
+        };
         return;
       case 'already-listed':
         buttons[row.card_id] = { label: 'Déjà en vente', state: 'success', title: outcome.message };
