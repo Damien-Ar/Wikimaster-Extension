@@ -17,7 +17,15 @@
         "wikipedia_url": "https://fr.wikipedia.org/wiki/Ayala_Pines",
         "wikipedia_title": "Ayala Pines"
       },
-      "tags": [],
+      "tags": [
+        {
+          "id": "c1c18222-4d9e-423c-a2ec-c8e8df0b183e",
+          "name": "Personnalité",
+          "color": "#a78bfa",
+          "user_id": "5d1674d4-7696-4a1c-8931-91853b83f03a",
+          "created_at": "2026-09-22T15:07:20.237402+00:00"
+        }
+      ],
       "count": 1,
       "card_id": "898cb1f2-ff6c-4aa1-9336-90f8adbfab39",
       "starred": false,

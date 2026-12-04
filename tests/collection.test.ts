@@ -52,7 +52,10 @@ describe('réponse de /api/my-collection', () => {
   });
 
   it('lit une vraie réponse du site (total null avec stats=0)', () => {
-    const { copies, rejected, grouped, total } = parseCollectionPage(realPage);
+    const { copies, tags, rejected, grouped, total } = parseCollectionPage(realPage, 7);
+    expect(tags).toEqual([
+      { tag_id: 'c1c18222-4d9e-423c-a2ec-c8e8df0b183e', name: 'Personnalité', color: '#a78bfa', updated_at: 7 },
+    ]);
     expect(rejected).toEqual([]);
     expect(grouped).toBe(0);
     expect(total).toBeNull();
@@ -64,7 +67,7 @@ describe('réponse de /api/my-collection', () => {
         shiny: false,
         starred: false,
         added_at: Date.parse('2026-12-04T19:02:08.099865+00:00'),
-        tags: [],
+        tags: ['c1c18222-4d9e-423c-a2ec-c8e8df0b183e'],
       },
     ]);
   });
