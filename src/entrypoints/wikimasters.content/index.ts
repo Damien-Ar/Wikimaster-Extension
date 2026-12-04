@@ -9,6 +9,7 @@ import { onCollectionLoaded, refreshCollection, stopCollectionPolling } from './
 import Toolbar from './Toolbar.svelte';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
 import type { PricesForCardsResponse, Request } from '@/lib/messages';
+import { isSiteListingMessage } from '@/lib/market/siteListing';
 import { badgeView } from '@/lib/prices/display';
 import type { ShownCard, ShownCardPrice } from '@/lib/prices/lookup';
 
@@ -61,6 +62,15 @@ export default defineContentScript({
   matches: ['https://www.wiki-masters.com/*'],
   runAt: 'document_idle',
   main(ctx) {
+    // Mises en vente faites dans l'interface du site, repérées par le script du monde MAIN.
+    const onPageMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== location.origin || !isSiteListingMessage(event.data)) return;
+      const { copy_id, amount, listing_id } = event.data;
+      const message: Request = { type: 'sale:listed-by-site', sale: { copy_id, amount, listing_id } };
+      browser.runtime.sendMessage(message).catch((err) => console.warn('[WikiMasters] suivi de la vente impossible', err));
+    };
+    window.addEventListener('message', onPageMessage);
+
     /** Cartes visibles en attente d'une demande au service worker. */
     const queued = new Set<Element>();
     /** Cartes dont le prix est en cours de chargement. */
@@ -171,6 +181,7 @@ export default defineContentScript({
     }, PENDING_POLL_MS);
 
     ctx.onInvalidated(() => {
+      window.removeEventListener('message', onPageMessage);
       mutations.disconnect();
       visibility.disconnect();
       clearInterval(poll);

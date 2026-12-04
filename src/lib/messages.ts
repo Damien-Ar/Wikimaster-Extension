@@ -25,6 +25,8 @@ export type Request =
   | { type: 'sale:data' }
   /** Une mise en vente a réussi. Réponse : Response<null>. */
   | { type: 'sale:listed'; sale: Parameters<typeof recordListing>[1] }
+  /** Mise en vente faite dans l'interface du site. Réponse : Response<boolean> (exemplaire connu). */
+  | { type: 'sale:listed-by-site'; sale: { copy_id: string; amount: number; listing_id: string | null } }
   /** Le site dit que la carte n'est plus possédée. Réponse : Response<null>. */
   | { type: 'sale:not-owned'; card_id: string };
 

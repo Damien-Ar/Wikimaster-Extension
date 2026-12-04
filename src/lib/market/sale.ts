@@ -117,6 +117,25 @@ export async function recordListing(
   });
 }
 
+/**
+ * Vente faite dans l'interface du site : on ne connaît que l'id de l'exemplaire.
+ * Renvoie false si l'exemplaire est inconnu de l'extension (rien à retirer).
+ */
+export async function recordSiteListing(
+  db: WikiMasterDB,
+  sale: { copy_id: string; amount: number; listing_id: string | null },
+  now: number = Date.now(),
+): Promise<boolean> {
+  const copy = await db.copies.get(sale.copy_id);
+  if (!copy) return false;
+  await recordListing(
+    db,
+    { card_id: copy.card_id, rarity: copy.rarity, copy_id: copy.copy_id, amount: sale.amount, listing_id: sale.listing_id, stale: [] },
+    now,
+  );
+  return true;
+}
+
 /** Le site dit que la carte n'est plus possédée : on retire ses exemplaires. */
 export async function forgetCard(db: WikiMasterDB, card_id: string) {
   await db.copies.where('card_id').equals(card_id).delete();

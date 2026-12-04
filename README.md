@@ -55,6 +55,12 @@ La mise en vente part de la page du site (`POST /api/marketplace`) : exemplaire 
 est disponible, nouvel essai avec un autre exemplaire si l’identifiant est périmé. L’exemplaire vendu quitte `copies` et la vente
 entre dans `listings`. Les prix manquants passent en file à l’ouverture.
 
+## Ventes faites sur le site
+
+Un petit script injecté dans la page (monde MAIN, `marketplace-hook.content.ts`) observe les `POST /api/marketplace` du site
+(fetch et XHR) sans les modifier. Le `card_id` du payload est l’id de l’exemplaire : après une réponse positive, l’exemplaire
+quitte `copies` et la vente entre dans `listings`, comme avec le bouton de l’extension (dont les requêtes ne passent pas par ce script).
+
 ## Base de données (Dexie, base `wikimaster`)
 
 | Table      | Clé primaire        | Index                                              |
