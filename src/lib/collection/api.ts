@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getJson, type FetchLike } from '../api/client';
-import { raritySchema, type Card, type Copy, type Tag } from '../db/schemas';
+import { RARITIES, raritySchema, type Card, type Copy, type Rarity, type Tag } from '../db/schemas';
 
 /**
  * Réponse de GET /api/my-collection?sort=…&page=…&stats=0|1 (pages numérotées à partir de 0).
@@ -51,8 +51,14 @@ export type CollectionSort = 'added' | 'rarity';
  * stats=1 (sur la première page, comme l'ancienne extension) ajoute total, rarityCounts
  * et tagOptions, la liste complète des étiquettes du joueur.
  */
-export function collectionPagePath(page: number, sort: CollectionSort = 'added', stats = page === 0): string {
-  return `/api/my-collection?sort=${sort}&page=${page}&stats=${stats ? 1 : 0}`;
+export function collectionPagePath(
+  page: number,
+  { sort = 'added', rarities = [], stats = page === 0 }: { sort?: CollectionSort; rarities?: readonly Rarity[]; stats?: boolean } = {},
+): string {
+  // Un paramètre rarity= par rareté ; aucun quand elles sont toutes demandées, comme le fait le site.
+  const wanted = RARITIES.filter((r) => rarities.includes(r));
+  const filter = wanted.length && wanted.length < RARITIES.length ? wanted.map((r) => `&rarity=${r}`).join('') : '';
+  return `/api/my-collection?sort=${sort}${filter}&page=${page}&stats=${stats ? 1 : 0}`;
 }
 
 /** Convertit une entrée de l'API en ligne de la table copies. */
@@ -133,5 +139,5 @@ export async function fetchCollectionPage(
   page: number,
   { sort = 'added', fetchImpl }: { sort?: CollectionSort; fetchImpl?: FetchLike } = {},
 ): Promise<ParsedCollectionPage> {
-  return parseCollectionPage(await getJson(collectionPagePath(page, sort), fetchImpl));
+  return parseCollectionPage(await getJson(collectionPagePath(page, { sort }), fetchImpl));
 }

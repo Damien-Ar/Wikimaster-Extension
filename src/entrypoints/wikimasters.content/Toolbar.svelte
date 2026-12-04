@@ -1,39 +1,23 @@
 <script lang="ts">
-  import { browser } from 'wxt/browser';
-  import { collectionResultText } from '@/lib/collection/format';
-  import type { LoadFirstPageResponse, Request } from '@/lib/messages';
+  import { loadSummary, progressLabel } from '@/lib/collection/format';
+  import { collection } from './collectionJob.svelte';
 
-  let { version, onLoaded }: { version: string; onLoaded: () => void } = $props();
+  let { version, onOpen }: { version: string; onOpen: () => void } = $props();
 
-  let loading = $state(false);
-  let status = $state<{ kind: 'ok' | 'error'; text: string } | null>(null);
-
-  async function loadCollection() {
-    loading = true;
-    status = { kind: 'ok', text: 'Chargement de la collection…' };
-    try {
-      const request: Request = { type: 'collection:load-first-page' };
-      const res = (await browser.runtime.sendMessage(request)) as LoadFirstPageResponse;
-      status = res.ok ? { kind: 'ok', text: collectionResultText(res.data) } : { kind: 'error', text: res.error };
-      if (res.ok) onLoaded();
-    } catch (err) {
-      status = { kind: 'error', text: err instanceof Error ? err.message : String(err) };
-    } finally {
-      loading = false;
-    }
-  }
+  const job = $derived(collection.status?.job ?? { state: 'idle' as const });
 </script>
 
 <small class="wm-toolbar-version" title="Extension WikiMasters">WikiMasters v{version}</small>
 <button
   type="button"
   class="wm-tool-button"
-  disabled={loading}
-  title="Lit la première page de ta collection et l'enregistre dans l'extension"
-  onclick={loadCollection}
+  title="Choisir les raretés de la collection à charger"
+  onclick={onOpen}
 >
-  {loading ? 'Chargement…' : 'Charger la collection'}
+  {job.state === 'running' ? progressLabel(job.progress, collection.now) : 'Charger la collection'}
 </button>
-{#if status}
-  <span class="wm-tools-status" data-kind={status.kind}>{status.text}</span>
+{#if job.state === 'finished'}
+  <span class="wm-tools-status" data-kind="ok">{loadSummary(job.result)}</span>
+{:else if job.state === 'error'}
+  <span class="wm-tools-status" data-kind="error">{job.error}</span>
 {/if}

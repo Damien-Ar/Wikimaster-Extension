@@ -1,0 +1,242 @@
+/* Modale de chargement de la collection : règles copiées de l'ancienne extension,
+   dans le même ordre (styles.css puis ui.css) pour garder la même cascade. */
+
+/* --- styles.css --- */
+.wm-modal .wm-tool-button {
+  appearance: none;
+  border: 1px solid #bf94ff;
+  border-radius: 10px;
+  background: #bf94ff;
+  color: #211533;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+}
+
+.wm-modal .wm-tool-button:hover:not(:disabled) {
+  background: #ceb0ff;
+  border-color: #ceb0ff;
+}
+
+.wm-modal .wm-tool-button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.wm-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(4px);
+}
+
+.wm-modal {
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(82vh, 760px);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  background: #111512;
+  color: #f3f4f6;
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.58);
+}
+
+.wm-confirm-modal {
+  padding: 20px;
+}
+
+.wm-modal h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.wm-modal p {
+  margin: 10px 0 0;
+  color: #cbd5e1;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.wm-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+.wm-rarity-modal {
+  width: min(590px, calc(100vw - 32px));
+}
+
+.wm-rarity-explanation {
+  color: #e2e8f0 !important;
+}
+
+.wm-rarity-tip {
+  margin-top: 7px !important;
+  color: #bf94ff !important;
+  font-size: 12px !important;
+  font-weight: 700;
+}
+
+.wm-rarity-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 16px;
+}
+
+.wm-rarity-preset {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.wm-rarity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.wm-rarity-option {
+  display: grid;
+  grid-template-columns: 18px auto;
+  column-gap: 8px;
+  row-gap: 1px;
+  align-items: center;
+  padding: 9px 10px;
+  border: 1px solid rgba(191, 148, 255, 0.24);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  cursor: pointer;
+}
+
+.wm-rarity-option.is-selected {
+  border-color: #bf94ff;
+  background: rgba(191, 148, 255, 0.12);
+}
+
+.wm-rarity-option input {
+  grid-row: 1 / span 2;
+  width: 15px;
+  height: 15px;
+  accent-color: #bf94ff;
+}
+
+.wm-rarity-option-main {
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.wm-rarity-last {
+  color: #94a3b8;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+@media (max-width: 520px) {
+  .wm-rarity-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+.wm-missing-option {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+  margin-top: 12px;
+  padding: 11px 12px;
+  border: 1px solid rgba(191, 148, 255, 0.28);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  cursor: pointer;
+}
+
+.wm-missing-option.is-selected {
+  border-color: #bf94ff;
+  background: rgba(191, 148, 255, 0.13);
+}
+
+.wm-missing-option input {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  accent-color: #bf94ff;
+}
+
+.wm-missing-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wm-missing-text strong {
+  color: #f8fafc;
+  font-size: 12px;
+}
+
+.wm-missing-text span {
+  color: #94a3b8;
+
+/* --- ui.css --- */
+.wm-modal {
+  --wm-surface: #15191f;
+  --wm-raised: #1c2129;
+  --wm-border: #343b47;
+  --wm-text: #edf0f5;
+  --wm-muted: #a0a9b8;
+  --wm-accent: #c7a8ff;
+  color: var(--wm-text);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.wm-modal .wm-tool-button {
+  min-height: 36px; padding: 8px 12px; border: 1px solid var(--wm-border);
+  border-radius: 9px; background: var(--wm-raised); color: var(--wm-text);
+  font: inherit; font-size: 13px; font-weight: 600; line-height: 1.35; box-shadow: none;
+}
+.wm-modal .wm-tool-button:hover:not(:disabled) {
+  border-color: var(--wm-accent); background: #292d38; color: #fff;
+}
+.wm-modal .wm-primary-button {
+  background: var(--wm-accent); color: #20152f; border-color: var(--wm-accent);
+}
+.wm-modal .wm-primary-button:hover:not(:disabled) { background: #dbc6ff; color: #20152f; }
+.wm-modal button:disabled { opacity: .45; cursor: default; }
+.wm-modal button:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: 3px; }
+.wm-modal-overlay { padding: 16px; background: #070a10c9; overscroll-behavior: contain; }
+.wm-modal {
+  background: var(--wm-surface); color: var(--wm-text); border: 1px solid var(--wm-border);
+  border-radius: 18px; max-height: calc(100dvh - 32px); box-sizing: border-box;
+  box-shadow: 0 30px 100px #0009; overscroll-behavior: contain;
+}
+.wm-modal h2 { font-size: 22px; line-height: 1.25; font-weight: 750; letter-spacing: -.025em; }
+.wm-modal h3 { font-size: 15px; line-height: 1.35; font-weight: 650; margin: 0; }
+.wm-modal p { color: var(--wm-muted); font-size: 13px; line-height: 1.6; }
+.wm-modal input[type=checkbox], .wm-modal input[type=radio] { accent-color: var(--wm-accent); }
+.wm-confirm-modal { overflow: auto; padding: 24px; }
+.wm-modal-actions { flex-wrap: wrap; gap: 10px; }
+.wm-rarity-grid { gap: 10px; }
+.wm-rarity-option { border-color: var(--wm-border); background: #11151b; border-radius: 10px; }
+.wm-rarity-option.is-selected { background: #282335; border-color: #9270c0; }
+.wm-rarity-last { font-size: 11px; color: var(--wm-muted); }
+.wm-modal .wm-activity-status { margin: 12px 0 20px; padding: 10px 12px; background: #ffffff04; border-radius: 9px; font-size: 12px; min-height: 38px; box-sizing: border-box; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .wm-modal h2 { font-size: 20px; } }
+@media (max-width: 420px) { .wm-modal-overlay { padding: 8px; } .wm-modal { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); } }
+@media (prefers-reduced-motion: reduce) { .wm-modal * { transition: none !important; } }
+.wm-modal .wm-activity-error { color: #ffafb9; overflow-wrap: anywhere; }

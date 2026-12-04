@@ -1,13 +1,17 @@
 import { browser } from 'wxt/browser';
 import { loadFirstCollectionPage } from '@/lib/collection/load';
 import { db } from '@/lib/db';
-import type { EnqueueResponse, LoadFirstPageResponse, Request } from '@/lib/messages';
+import { loadCollection } from '@/lib/collection/loadAll';
+import type { CollectionLoadOptions } from '@/lib/collection/loadAll';
+import type { Rarity } from '@/lib/db/schemas';
+import type { CollectionJob, CollectionStatus, EnqueueResponse, LoadFirstPageResponse, Request } from '@/lib/messages';
 import { pricesForShownCards } from '@/lib/prices/lookup';
 import { enqueueCollectionPrices, enqueuePrices } from '@/lib/prices/queue';
 import { INITIAL_WORKER_STATE, PriceWorker, type WorkerState } from '@/lib/prices/worker';
 
 const ALARM = 'price-worker';
 const STATE_KEY = 'priceWorker';
+const LAST_LOADS_KEY = 'collectionLastLoads';
 
 export default defineBackground(() => {
   // Ouvre la base au démarrage pour qu'elle soit créée dès l'installation.
@@ -41,6 +45,54 @@ export default defineBackground(() => {
   });
   runWorker();
 
+  // Chargement complet de la collection : une seule exécution à la fois, suivie par la page.
+  let collectionJob: CollectionJob = { state: 'idle' };
+
+  async function readLastLoads(): Promise<CollectionStatus['lastLoads']> {
+    const stored = await browser.storage.local.get(LAST_LOADS_KEY);
+    return (stored[LAST_LOADS_KEY] as CollectionStatus['lastLoads'] | undefined) ?? {};
+  }
+
+  async function collectionStatus(): Promise<CollectionStatus> {
+    return { job: collectionJob, lastLoads: await readLastLoads() };
+  }
+
+  function startCollectionLoad(options: CollectionLoadOptions) {
+    if (collectionJob.state === 'running') return;
+    const startedAt = Date.now();
+    collectionJob = {
+      state: 'running',
+      options,
+      startedAt,
+      progress: { loadedPages: 0, totalPages: null, newCopies: 0, saved: 0, waitingUntil: null },
+    };
+    const keepAlive = setInterval(() => void browser.runtime.getPlatformInfo(), 20_000);
+    loadCollection(db, options, {
+      onProgress: (progress) => {
+        if (collectionJob.state === 'running') collectionJob = { ...collectionJob, progress };
+        // Les prix des pages lues sont déjà en file : on les charge sans attendre la fin.
+        runWorker();
+      },
+    })
+      .then(async (result) => {
+        collectionJob = { state: 'finished', result, finishedAt: Date.now() };
+        if (result.stoppedOnKnown || result.reachedEnd) {
+          const lastLoads = await readLastLoads();
+          for (const rarity of result.rarities) lastLoads[rarity as Rarity] = startedAt;
+          await browser.storage.local.set({ [LAST_LOADS_KEY]: lastLoads });
+        }
+      })
+      .catch((err: unknown) => {
+        console.error('[WikiMasters] chargement de la collection interrompu', err);
+        const progress = collectionJob.state === 'running' ? collectionJob.progress : null;
+        collectionJob = { state: 'error', error: err instanceof Error ? err.message : String(err), progress, finishedAt: Date.now() };
+      })
+      .finally(() => {
+        clearInterval(keepAlive);
+        runWorker();
+      });
+  }
+
   const reply = <T>(promise: Promise<T>, sendResponse: (r: unknown) => void, label: string) => {
     promise
       .then((data) => sendResponse({ ok: true, data }))
@@ -55,6 +107,11 @@ export default defineBackground(() => {
     switch (message?.type) {
       case 'collection:load-first-page':
         return reply(loadFirstCollectionPage(db), sendResponse, 'chargement de la collection impossible');
+      case 'collection:load':
+        startCollectionLoad(message.options);
+        return reply(collectionStatus(), sendResponse, 'chargement de la collection impossible');
+      case 'collection:status':
+        return reply(collectionStatus(), sendResponse, 'état du chargement indisponible');
       case 'prices:enqueue-collection':
         return reply(
           enqueueCollectionPrices(db).then((added) => {

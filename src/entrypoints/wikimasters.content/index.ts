@@ -1,6 +1,9 @@
 import './style.css';
+import './modal.css';
 import { mount, unmount } from 'svelte';
 import { browser } from 'wxt/browser';
+import CollectionModal from './CollectionModal.svelte';
+import { onCollectionLoaded, refreshCollection, stopCollectionPolling } from './collectionJob.svelte';
 import Toolbar from './Toolbar.svelte';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
 import type { PricesForCardsResponse, Request } from '@/lib/messages';
@@ -111,16 +114,29 @@ export default defineContentScript({
     const toolbarHost = document.createElement('div');
     toolbarHost.id = 'wm-tools-bar';
     toolbarHost.className = 'wm-tools-bar wm-workspace-toolbar';
+    let modal: ReturnType<typeof mount> | null = null;
+    const modalHost = document.createElement('div');
+    function closeModal() {
+      if (modal) void unmount(modal);
+      modal = null;
+      modalHost.remove();
+    }
+    function openModal() {
+      if (modal) return;
+      document.body.append(modalHost);
+      modal = mount(CollectionModal, { target: modalHost, props: { onClose: closeModal } });
+    }
+
     const toolbar = mount(Toolbar, {
       target: toolbarHost,
-      props: {
-        version: browser.runtime.getManifest().version,
-        // Les cartes qui viennent d'entrer dans la base ont maintenant un prix : on redemande tout.
-        onLoaded: () => {
-          seen = new WeakMap();
-          scan();
-        },
-      },
+      props: { version: browser.runtime.getManifest().version, onOpen: openModal },
+    });
+    // Un chargement déjà en cours (lancé avant un rechargement de page) reste suivi.
+    void refreshCollection().catch(() => {});
+    // Les cartes qui viennent d'entrer dans la base ont maintenant un prix : on redemande tout.
+    const offLoaded = onCollectionLoaded(() => {
+      seen = new WeakMap();
+      scan();
     });
 
     function scan() {
@@ -153,6 +169,9 @@ export default defineContentScript({
       visibility.disconnect();
       clearInterval(poll);
       void unmount(toolbar);
+      closeModal();
+      offLoaded();
+      stopCollectionPolling();
       toolbarHost.remove();
       document.querySelectorAll(`.${BADGE_CLASS}`).forEach((b) => b.remove());
     });

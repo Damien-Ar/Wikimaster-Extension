@@ -41,7 +41,11 @@ Sur `/collection`, un script de contenu ajoute sous le titre de chaque carte un 
 (min, max et nombre de ventes en infobulle), « Invendue », ou ⏳ si la moyenne a plus de deux semaines.
 La carte est retrouvée dans `cards` par son titre : il faut avoir chargé la collection depuis le popup.
 Les prix manquants passent en tête de file ; le badge se met à jour à leur arrivée.
-La même page affiche sous l’en-tête « Collection » la barre d’action de l’ancienne extension ; son bouton « Charger la collection » fait la même chose que celui du popup.
+La même page affiche sous l’en-tête « Collection » la barre d’action de l’ancienne extension. Son bouton « Charger la collection »
+ouvre la modale de l’ancienne extension : choix des raretés (préréglages Rares / Courantes / Toutes) et option « Relire toute la collection ».
+Le service worker lit alors les pages (`sort=added`, un `rarity=` par rareté, aucun si toutes sont choisies), une à la fois avec 1 à 2 s d’écart,
+pause de 2 min sur limite du site. Sans relecture complète, il s’arrête aux exemplaires déjà connus si le compte tombe juste ;
+une lecture complète retire les exemplaires disparus (vendus, échangés). Les prix des cartes lues passent en file au fil des pages.
 
 ## Base de données (Dexie, base `wikimaster`)
 

@@ -1,5 +1,5 @@
 import type { WikiMasterDB } from '../db/db';
-import type { QueuedPrice, Rarity } from '../db/schemas';
+import type { Copy, QueuedPrice, Rarity } from '../db/schemas';
 import { needsReload } from './history';
 
 /** Plus petit = plus urgent. */
@@ -45,7 +45,17 @@ export async function enqueuePrices(
   });
 }
 
-/** Met en file les exemplaires de la collection (carte + rareté de l'exemplaire). */
+/** Met en file les prix d'exemplaires (carte + rareté de l'exemplaire), priorité collection. */
+export function enqueueCollectionCopies(db: WikiMasterDB, copies: readonly Pick<Copy, 'card_id' | 'rarity'>[], now = Date.now()) {
+  return enqueuePrices(
+    db,
+    copies.map((c) => ({ card_id: c.card_id, rarity: c.rarity })),
+    PRIORITY.collection,
+    { now },
+  );
+}
+
+/** Met en file les prix de toute la collection. */
 export async function enqueueCollectionPrices(db: WikiMasterDB, options?: { now?: number; force?: boolean }) {
   const requests: PriceRequest[] = [];
   await db.copies.each((c) => requests.push({ card_id: c.card_id, rarity: c.rarity }));
