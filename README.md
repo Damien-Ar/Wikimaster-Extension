@@ -12,7 +12,20 @@ npm test             # tests Vitest (IndexedDB simulée par fake-indexeddb)
 npm run check        # vérification des types (svelte-check)
 ```
 
-## Charger l'extension dans Chrome
+## Développement avec rechargement automatique
+
+`npm run dev` construit l'extension, lance Brave avec l'extension déjà chargée et ouvre wiki-masters.com.
+Ensuite, chaque modification est prise en compte sans passer par `chrome://extensions` :
+
+- popup et futures pages Svelte : mise à jour à chaud (HMR) ;
+- service worker et scripts de contenu : WXT recharge l'extension tout seul (recharger l'onglet du site si besoin) ;
+- `wxt.config.ts` ou le manifeste : relancer `npm run dev`.
+
+Le navigateur et son profil sont réglés dans `web-ext.config.ts`. Le profil est gardé dans `.browser-profile/`
+(ignoré par git), donc la connexion à WikiMasters reste active d'une session à l'autre.
+Pour utiliser un autre navigateur Chromium (Chrome, Edge…), changer le chemin `binaries.chrome`.
+
+## Charger l'extension dans Chrome (build de production)
 
 1. `npm run build`
 2. Ouvrir `chrome://extensions`
