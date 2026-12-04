@@ -31,17 +31,6 @@ export function progressLabel(p: CollectionLoadProgress, now: number): string {
   return p.totalPages ? `Collection ${p.loadedPages}/${p.totalPages}` : `Collection ${p.loadedPages}…`;
 }
 
-/** Détail de la progression pour la modale. */
-export function progressText(p: CollectionLoadProgress, now: number): string {
-  const pages = p.totalPages ? `Page ${p.loadedPages} / ${p.totalPages}` : `${plural(p.loadedPages, 'page lue', 'pages lues')}`;
-  let text = `${pages} · ${plural(p.newCopies, 'nouvel exemplaire', 'nouveaux exemplaires')}`;
-  if (p.waitingUntil) {
-    const seconds = Math.max(0, Math.ceil((p.waitingUntil - now) / 1000));
-    text += ` · limite du site, reprise dans ${seconds} s`;
-  }
-  return text;
-}
-
 /** Résumé d'un chargement terminé. */
 export function loadSummary(r: CollectionLoadResult): string {
   const parts = [

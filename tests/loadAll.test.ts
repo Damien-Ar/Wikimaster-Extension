@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FetchLike } from '../src/lib/api/client';
 import { collectionPagePath } from '../src/lib/collection/api';
-import { loadSummary, progressLabel, progressText } from '../src/lib/collection/format';
+import { loadSummary, progressLabel } from '../src/lib/collection/format';
 import { loadCollection } from '../src/lib/collection/loadAll';
 import { createDb, type Rarity, type WikiMasterDB } from '../src/lib/db';
 
@@ -137,10 +137,9 @@ describe('chargement complet de la collection', () => {
 describe('textes de progression', () => {
   const p = { loadedPages: 3, totalPages: 12, newCopies: 14, saved: 30, waitingUntil: null };
 
-  it('formate le bouton, la modale et le résumé', () => {
+  it('formate le bouton et le résumé', () => {
     expect(progressLabel(p, NOW)).toBe('Collection 3/12');
     expect(progressLabel({ ...p, waitingUntil: NOW + 90_000 }, NOW)).toBe('Limite du site, reprise dans 2 min…');
-    expect(progressText(p, NOW)).toBe('Page 3 / 12 · 14 nouveaux exemplaires');
     expect(
       loadSummary({ ...p, rarities: ['R'], total: 36, stoppedOnKnown: false, reachedEnd: true, removed: 1, pricesQueued: 20 }),
     ).toBe('3 pages lues, 14 nouveaux exemplaires, 1 exemplaire vendu ou échangé retiré, 20 prix en file.');
