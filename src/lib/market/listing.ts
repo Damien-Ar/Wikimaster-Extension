@@ -54,7 +54,7 @@ const isOwnershipError = (json: unknown) => {
 /** « Limite de 5 enchères actives atteinte… » : renvoie la limite et le message du site. */
 export function auctionLimit(message: unknown): { limit: number | null; message: string } | null {
   if (typeof message !== 'string') return null;
-  const match = message.match(/limite de (d+)s+ench[eè]res/i);
+  const match = message.match(/limite de (\d+)\s+ench[eè]res/i);
   if (!match) return null;
   return { limit: Number(match[1]), message };
 }
