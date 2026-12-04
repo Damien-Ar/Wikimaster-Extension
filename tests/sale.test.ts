@@ -56,12 +56,24 @@ describe('données de la vente rapide', () => {
     expect(await db.price_queue.get(['d', 'R'])).toBeDefined();
   });
 
-  it('retire l’exemplaire vendu et enregistre la vente', async () => {
-    await recordListing(db, { card_id: 'a', rarity: 'R', copy_id: 'a2', amount: 150, listing_id: 'L1', stale: ['a1'] }, NOW);
-    expect(await db.copies.where('card_id').equals('a').count()).toBe(0);
-    expect(await db.listings.get('L1')).toMatchObject({ card_id: 'a', price: 150, status: 'active', listed_at: NOW });
-    await forgetCard(db, 'b');
+  it('retire l’exemplaire vendu et garde son état et ses étiquettes dans la vente', async () => {
+    await recordListing(db, { card_id: 'a', rarity: 'R', copy_id: 'a2', amount: 150, listing_id: 'L1', stale: [] }, NOW);
+    expect(await db.copies.get('a2')).toBeUndefined();
+    // L'autre exemplaire, non concerné, reste.
+    expect(await db.copies.get('a1')).toBeDefined();
+    expect(await db.listings.get('L1')).toEqual({
+      listing_id: 'L1', card_id: 'a', copy_id: 'a2', rarity: 'R', shiny: false, starred: false, tags: ['t1'],
+      price: 150, status: 'active', listed_at: NOW, closed_at: null,
+    });
+
+    // Sans id renvoyé par le site, la vente est gardée sous l'id de l'exemplaire ; les exemplaires périmés partent aussi.
+    await recordListing(db, { card_id: 'b', rarity: 'R', copy_id: 'b1', amount: 90, listing_id: null, stale: ['a1'] }, NOW);
+    expect(await db.listings.where('copy_id').equals('b1').first()).toMatchObject({ listing_id: 'copy:b1' });
+    expect(await db.copies.get('a1')).toBeUndefined();
     expect(await db.copies.get('b1')).toBeUndefined();
+    await forgetCard(db, 'c');
+    expect(await db.copies.get('c1')).toBeUndefined();
+    expect(await db.copies.get('d1')).toBeDefined();
   });
 });
 

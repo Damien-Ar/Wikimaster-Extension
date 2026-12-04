@@ -99,9 +99,16 @@ export type QueuedPrice = z.infer<typeof queuedPriceSchema>;
  * (vues jusqu'ici : 'active', 'settled_sold').
  */
 export const listingSchema = z.object({
+  /** Id de la vente renvoyé par le site, ou « copy:<copy_id> » s'il n'en renvoie pas. */
   listing_id: id,
   card_id: id,
+  /** Exemplaire mis en vente (il a quitté copies). */
+  copy_id: id,
   rarity: raritySchema,
+  /** État de l'exemplaire au moment de la vente, pour le restaurer s'il revient invendu. */
+  shiny: z.boolean(),
+  starred: z.boolean(),
+  tags: z.array(id),
   price: z.number().nonnegative(),
   status: z.string().min(1),
   listed_at: timestamp,

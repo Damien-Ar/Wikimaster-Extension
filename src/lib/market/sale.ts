@@ -97,18 +97,23 @@ export async function recordListing(
   now: number = Date.now(),
 ) {
   await db.transaction('rw', db.copies, db.listings, async () => {
+    // L'exemplaire vendu garde ses étiquettes dans la vente avant de quitter la collection.
+    const sold = await db.copies.get(sale.copy_id);
+    await db.listings.put({
+      listing_id: sale.listing_id ?? `copy:${sale.copy_id}`,
+      card_id: sale.card_id,
+      copy_id: sale.copy_id,
+      rarity: sold?.rarity ?? sale.rarity,
+      shiny: sold?.shiny ?? false,
+      starred: sold?.starred ?? false,
+      tags: sold?.tags ?? [],
+      price: sale.amount,
+      status: 'active',
+      listed_at: now,
+      closed_at: null,
+    });
+    // Exemplaire vendu et ceux qui se sont révélés absents (déjà en vente, plus possédés).
     await db.copies.bulkDelete([sale.copy_id, ...sale.stale]);
-    if (sale.listing_id) {
-      await db.listings.put({
-        listing_id: sale.listing_id,
-        card_id: sale.card_id,
-        rarity: sale.rarity,
-        price: sale.amount,
-        status: 'active',
-        listed_at: now,
-        closed_at: null,
-      });
-    }
   });
 }
 

@@ -126,14 +126,23 @@
         buttons[row.card_id] = { label: 'Confirmation…', state: 'pending' };
         confirm = { row, copy_id: outcome.copy_id, stale };
         return;
-      case 'listed':
-        await send({
+      case 'listed': {
+        // La collection n'est mise à jour qu'après la réponse positive du site.
+        const saved = await send({
           type: 'sale:listed',
           sale: { card_id: row.card_id, rarity: row.rarity, copy_id: outcome.copy_id, amount, listing_id: outcome.listing_id, stale },
-        }).catch(() => {});
+        }).then(
+          () => true,
+          () => false,
+        );
         row.copies = row.copies.filter((c) => c.copy_id !== outcome.copy_id && !stale.includes(c.copy_id));
-        buttons[row.card_id] = { label: 'En vente ✓', state: 'success', title: `${formatW(amount)} pendant ${minutes} min` };
+        buttons[row.card_id] = {
+          label: 'En vente ✓',
+          state: 'success',
+          title: `${formatW(amount)} pendant ${minutes} min${saved ? '' : ' · collection de l’extension non mise à jour, recharge-la'}`,
+        };
         return;
+      }
       case 'not-owned':
         await send({ type: 'sale:not-owned', card_id: row.card_id }).catch(() => {});
         row.copies = [];

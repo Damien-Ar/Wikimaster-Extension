@@ -74,6 +74,9 @@ export function createDb(name: string = DB_NAME): WikiMasterDB {
           copy.tags = [];
         }),
     );
+
+  // v6 : listings garde copy_id (indexé) et l'état de l'exemplaire vendu.
+  db.version(6).stores({ listings: 'listing_id, card_id, [card_id+rarity], status, listed_at, copy_id' });
   return db;
 }
 

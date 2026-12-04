@@ -77,6 +77,10 @@ describe('base WikiMasters', () => {
     const listing = listingSchema.parse({
       listing_id: 'l1',
       card_id: CARD,
+      copy_id: 'c1',
+      shiny: false,
+      starred: false,
+      tags: [],
       rarity: 'SR',
       price: 150,
       status: 'active',
