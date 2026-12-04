@@ -29,6 +29,15 @@ export const cardSchema = z.object({
 });
 export type Card = z.infer<typeof cardSchema>;
 
+/** Une étiquette du joueur sur le site. Son id servira à la relier aux familles. */
+export const tagSchema = z.object({
+  tag_id: id,
+  name: z.string(),
+  color: z.string().nullable(),
+  updated_at: timestamp,
+});
+export type Tag = z.infer<typeof tagSchema>;
+
 /** Un exemplaire possédé. Une ligne par copie ; le nom et l'image sont dans cards. */
 export const copySchema = z.object({
   copy_id: id,
@@ -39,7 +48,8 @@ export const copySchema = z.object({
   starred: z.boolean(),
   /** Date d'obtention (obtained_at côté site). */
   added_at: timestamp,
-  tags: z.array(z.string().min(1)),
+  /** Ids des étiquettes (table tags). */
+  tags: z.array(id),
 });
 export type Copy = z.infer<typeof copySchema>;
 

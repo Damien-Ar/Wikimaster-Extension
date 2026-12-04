@@ -24,7 +24,8 @@ export async function loadFirstCollectionPage(db: WikiMasterDB, fetchImpl?: Fetc
   if (page.grouped) {
     console.warn(`[WikiMasters] ${page.grouped} entrée(s) avec count > 1 : une seule ligne écrite pour chacune`);
   }
-  await db.transaction('rw', db.cards, db.copies, async () => {
+  await db.transaction('rw', db.cards, db.copies, db.tags, async () => {
+    await db.tags.bulkPut(page.tags);
     await db.cards.bulkPut(page.cards);
     await db.copies.bulkPut(page.copies);
   });

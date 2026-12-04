@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
-import type { Card, Copy, Listing, Price, QueuedPrice, Rarity } from './schemas';
+import type { Card, Copy, Listing, Price, QueuedPrice, Rarity, Tag } from './schemas';
 
 export const DB_NAME = 'wikimaster';
 
@@ -9,6 +9,7 @@ export type WikiMasterDB = Dexie & {
   prices: Table<Price, [string, Rarity]>;
   listings: EntityTable<Listing, 'listing_id'>;
   price_queue: Table<QueuedPrice, [string, Rarity]>;
+  tags: EntityTable<Tag, 'tag_id'>;
 };
 
 /**
@@ -60,6 +61,19 @@ export function createDb(name: string = DB_NAME): WikiMasterDB {
 
   // v4 : file d'attente des prix, partagée par toute l'extension.
   db.version(4).stores({ price_queue: '[card_id+rarity], card_id, [priority+enqueued_at]' });
+
+  // v5 : table tags ; copies.tags passe des noms aux ids. Les anciens noms ne donnent pas d'id :
+  // on les vide, le prochain chargement de la collection les remplit.
+  db.version(5)
+    .stores({ tags: 'tag_id, name' })
+    .upgrade((tx) =>
+      tx
+        .table('copies')
+        .toCollection()
+        .modify((copy: { tags: string[] }) => {
+          copy.tags = [];
+        }),
+    );
   return db;
 }
 

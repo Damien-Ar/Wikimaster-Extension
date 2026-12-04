@@ -17,7 +17,7 @@ describe('base WikiMasters', () => {
   });
 
   it('crée les tables avec leurs clés et index', () => {
-    expect(db.tables.map((t) => t.name).sort()).toEqual(['cards', 'copies', 'listings', 'price_queue', 'prices']);
+    expect(db.tables.map((t) => t.name).sort()).toEqual(['cards', 'copies', 'listings', 'price_queue', 'prices', 'tags']);
 
     const copies = db.table('copies').schema;
     expect(copies.primKey.name).toBe('copy_id');
@@ -27,6 +27,7 @@ describe('base WikiMasters', () => {
     expect(copies.idxByName.tags?.multi).toBe(true);
 
     expect(db.table('cards').schema.primKey.name).toBe('card_id');
+    expect(db.table('tags').schema.primKey.name).toBe('tag_id');
     expect(db.table('prices').schema.primKey.name).toBe('[card_id+rarity]');
     expect(db.table('listings').schema.primKey.name).toBe('listing_id');
   });
@@ -39,7 +40,7 @@ describe('base WikiMasters', () => {
       shiny: false,
       starred: true,
       added_at: 1_700_000_000_000,
-      tags: ['échange', 'favori'],
+      tags: ['tag-echange', 'tag-favori'],
     });
     await db.copies.add(copy);
     await db.cards.put(
@@ -58,7 +59,7 @@ describe('base WikiMasters', () => {
     );
     expect(await db.cards.where('category').equals('monument').count()).toBe(1);
     expect(await db.copies.where({ card_id: CARD, rarity: 'SR' }).count()).toBe(1);
-    expect(await db.copies.where('tags').equals('favori').count()).toBe(1);
+    expect(await db.copies.where('tags').equals('tag-favori').count()).toBe(1);
 
     const price = priceSchema.parse({
       card_id: CARD,
@@ -97,7 +98,7 @@ describe('base WikiMasters', () => {
   });
 });
 
-describe('migration v1 → v2', () => {
+describe('migration v1 → v5', () => {
   it('déplace le nom et l’image des exemplaires vers cards', async () => {
     const name = `test-${crypto.randomUUID()}`;
     const v1 = new Dexie(name);
@@ -108,7 +109,7 @@ describe('migration v1 → v2', () => {
     });
     await v1.table('copies').add({
       copy_id: 'c1', card_id: CARD, rarity: 'C', shiny: false, starred: false,
-      added_at: 1, tags: [], name: 'Ayala Pines', image_url: 'https://example.test/a.jpg',
+      added_at: 1, tags: ['Échange'], name: 'Ayala Pines', image_url: 'https://example.test/a.jpg',
     });
     v1.close();
 
@@ -116,6 +117,8 @@ describe('migration v1 → v2', () => {
     await db.open();
     expect(await db.copies.get('c1')).not.toHaveProperty('name');
     expect(await db.copies.get('c1')).not.toHaveProperty('image_url');
+    // v5 : les anciens noms d'étiquettes sont vidés, en attendant leurs ids.
+    expect((await db.copies.get('c1'))?.tags).toEqual([]);
     expect(await db.cards.get(CARD)).toMatchObject({ name: 'Ayala Pines', image_url: 'https://example.test/a.jpg', rarity: 'C' });
     await db.delete();
   });

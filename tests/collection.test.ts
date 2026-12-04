@@ -30,7 +30,8 @@ const jsonResponse = (body: unknown, status = 200, headers: Record<string, strin
 
 describe('réponse de /api/my-collection', () => {
   it('construit le chemin de la première page', () => {
-    expect(collectionPagePath(0)).toBe('/api/my-collection?sort=added&page=0&stats=0');
+    expect(collectionPagePath(0)).toBe('/api/my-collection?sort=added&page=0&stats=1');
+    expect(collectionPagePath(3)).toBe('/api/my-collection?sort=added&page=3&stats=0');
   });
 
   it('convertit les entrées en lignes copies', () => {
@@ -45,7 +46,7 @@ describe('réponse de /api/my-collection', () => {
         shiny: true,
         starred: false,
         added_at: Date.parse('2026-11-30T10:00:00.000Z'),
-        tags: ['Échange'],
+        tags: ['t1'],
       },
     ]);
   });
@@ -92,10 +93,24 @@ describe('réponse de /api/my-collection', () => {
   });
 
   it('accepte les étiquettes imbriquées et une image absente', () => {
-    const raw = entry(2, { tags: [{ tag: { name: 'Favori' } }], card: { ...entry(2).card, image_url: null } });
+    const raw = entry(2, { tags: [{ tag: { id: 't2', name: 'Favori ', color: null } }], card: { ...entry(2).card, image_url: null } });
     const { copies, cards } = parseCollectionPage({ collection: [raw] });
-    expect(copies[0]?.tags).toEqual(['Favori']);
+    expect(copies[0]?.tags).toEqual(['t2']);
     expect(cards[0]?.image_url).toBeNull();
+  });
+
+  it('collecte les étiquettes des entrées et de tagOptions', () => {
+    const { tags } = parseCollectionPage(
+      {
+        collection: [entry(1), entry(2)],
+        tagOptions: [{ id: 't9', name: 'Monuments', color: '#0af', cardCount: 12 }, { name: 'sans id' }],
+      },
+      42,
+    );
+    expect(tags).toEqual([
+      { tag_id: 't9', name: 'Monuments', color: '#0af', updated_at: 42 },
+      { tag_id: 't1', name: 'Échange', color: '#f00', updated_at: 42 },
+    ]);
   });
 
   it('ignore une entrée invalide sans perdre les autres', () => {
@@ -131,10 +146,12 @@ describe('chargement de la première page', () => {
 
     const result = await loadFirstCollectionPage(db, fetchImpl);
 
-    expect(calls[0]?.url).toBe('https://www.wiki-masters.com/api/my-collection?sort=added&page=0&stats=0');
+    expect(calls[0]?.url).toBe('https://www.wiki-masters.com/api/my-collection?sort=added&page=0&stats=1');
     expect(calls[0]?.init?.credentials).toBe('include');
     expect(result).toEqual({ saved: 2, cards: 1, rejected: 0, total: 2 });
     expect((await db.cards.get(CARD))?.name).toBe('Tour Eiffel');
+    expect(await db.tags.get('t1')).toMatchObject({ name: 'Échange' });
+    expect(await db.copies.where('tags').equals('t1').count()).toBe(2);
     expect(await db.copies.where({ card_id: CARD, rarity: 'SR' }).count()).toBe(2);
 
     // Relancer ne crée pas de doublons : copy_id est la clé.

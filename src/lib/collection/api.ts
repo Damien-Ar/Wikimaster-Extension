@@ -1,16 +1,15 @@
 import { z } from 'zod';
 import { getJson, type FetchLike } from '../api/client';
-import { raritySchema, type Card, type Copy } from '../db/schemas';
+import { raritySchema, type Card, type Copy, type Tag } from '../db/schemas';
 
 /**
- * Réponse de GET /api/my-collection?sort=…&page=…&stats=0 (pages numérotées à partir de 0).
+ * Réponse de GET /api/my-collection?sort=…&page=…&stats=0|1 (pages numérotées à partir de 0).
  * Seuls les champs utilisés sont décrits ; les autres sont ignorés.
  */
-const tagSchema = z.union([
-  z.object({ name: z.string() }),
-  z.object({ tag: z.object({ name: z.string() }) }).transform((t) => t.tag),
-  z.string().transform((name) => ({ name })),
-]);
+const apiTagFields = z.object({ id: z.string().min(1), name: z.string(), color: z.string().nullish() });
+/** Étiquette telle que le site la renvoie : à plat, ou imbriquée sous `tag`. */
+const apiTagSchema = z.union([apiTagFields, z.object({ tag: apiTagFields }).transform((t) => t.tag)]);
+export type ApiTag = z.infer<typeof apiTagSchema>;
 
 export const collectionEntrySchema = z.object({
   /** Identifiant de l'exemplaire possédé. */
@@ -22,7 +21,7 @@ export const collectionEntrySchema = z.object({
   count: z.number().int().positive().optional().default(1),
   /** Date d'obtention de l'exemplaire. */
   obtained_at: z.string(),
-  tags: z.array(tagSchema).nullish(),
+  tags: z.array(apiTagSchema).nullish(),
   card: z.object({
     id: z.string().min(1),
     wikipedia_title: z.string(),
@@ -42,12 +41,18 @@ export const collectionPageSchema = z.object({
   collection: z.array(z.unknown()),
   /** null avec stats=0. */
   total: z.number().int().nonnegative().nullish(),
+  /** Étiquettes du joueur (remplies avec stats=1). Validées une à une. */
+  tagOptions: z.array(z.unknown()).nullish(),
 });
 
 export type CollectionSort = 'added' | 'rarity';
 
-export function collectionPagePath(page: number, sort: CollectionSort = 'added'): string {
-  return `/api/my-collection?sort=${sort}&page=${page}&stats=0`;
+/**
+ * stats=1 (sur la première page, comme l'ancienne extension) ajoute total, rarityCounts
+ * et tagOptions, la liste complète des étiquettes du joueur.
+ */
+export function collectionPagePath(page: number, sort: CollectionSort = 'added', stats = page === 0): string {
+  return `/api/my-collection?sort=${sort}&page=${page}&stats=${stats ? 1 : 0}`;
 }
 
 /** Convertit une entrée de l'API en ligne de la table copies. */
@@ -60,7 +65,7 @@ export function entryToCopy(entry: CollectionEntry): Copy {
     shiny: entry.is_shiny,
     starred: entry.starred,
     added_at: Number.isFinite(addedAt) ? addedAt : 0,
-    tags: [...new Set((entry.tags ?? []).map((t) => t.name.trim()).filter(Boolean))],
+    tags: [...new Set((entry.tags ?? []).map((t) => t.id))],
   };
 }
 
@@ -81,7 +86,13 @@ export function entryToCard(entry: CollectionEntry, now: number = Date.now()): C
   };
 }
 
+function toTag(tag: ApiTag, now: number): Tag {
+  return { tag_id: tag.id, name: tag.name.trim(), color: tag.color ?? null, updated_at: now };
+}
+
 export type ParsedCollectionPage = {
+  /** Étiquettes distinctes vues sur la page (entrées et tagOptions). */
+  tags: Tag[];
   copies: Copy[];
   /** Cartes distinctes de la page. */
   cards: Card[];
@@ -96,6 +107,11 @@ export function parseCollectionPage(json: unknown, now: number = Date.now()): Pa
   const page = collectionPageSchema.parse(json);
   const copies: Copy[] = [];
   const cards = new Map<string, Card>();
+  const tags = new Map<string, Tag>();
+  for (const raw of page.tagOptions ?? []) {
+    const tag = apiTagSchema.safeParse(raw);
+    if (tag.success) tags.set(tag.data.id, toTag(tag.data, now));
+  }
   const rejected: ParsedCollectionPage['rejected'] = [];
   let grouped = 0;
 
@@ -104,12 +120,13 @@ export function parseCollectionPage(json: unknown, now: number = Date.now()): Pa
     if (result.success) {
       copies.push(entryToCopy(result.data));
       cards.set(result.data.card.id, entryToCard(result.data, now));
+      for (const tag of result.data.tags ?? []) tags.set(tag.id, toTag(tag, now));
       if (result.data.count > 1) grouped += 1;
     }
     else rejected.push({ index, issues: z.prettifyError(result.error) });
   });
 
-  return { copies, cards: [...cards.values()], rejected, grouped, total: page.total ?? null };
+  return { tags: [...tags.values()], copies, cards: [...cards.values()], rejected, grouped, total: page.total ?? null };
 }
 
 export async function fetchCollectionPage(
