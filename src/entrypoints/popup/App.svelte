@@ -8,7 +8,7 @@
   let status = $state<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   function readCounts() {
-    return Promise.all([db.copies.count(), db.prices.count(), db.listings.count()]);
+    return Promise.all([db.cards.count(), db.copies.count(), db.prices.count(), db.listings.count()]);
   }
 
   async function loadCollection() {
@@ -40,8 +40,9 @@
 
   {#await counts}
     <p>Ouverture de la base…</p>
-  {:then [copies, prices, listings]}
+  {:then [cards, copies, prices, listings]}
     <ul>
+      <li>Cartes : {cards}</li>
       <li>Exemplaires : {copies}</li>
       <li>Prix : {prices}</li>
       <li>Ventes : {listings}</li>

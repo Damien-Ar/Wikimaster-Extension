@@ -39,9 +39,11 @@ Le popup affiche le nombre de lignes de chaque table, ce qui confirme que la bas
 
 | Table      | Clé primaire        | Index                                              |
 | ---------- | ------------------- | -------------------------------------------------- |
+| `cards`    | `card_id`           | `rarity`, `category`, `name`                       |
 | `copies`   | `copy_id`           | `card_id`, `[card_id+rarity]`, `added_at`, `*tags` |
 | `prices`   | `[card_id+rarity]`  | —                                                  |
 | `listings` | `listing_id`        | `card_id`, `[card_id+rarity]`, `status`, `listed_at` |
 
+`cards` contient toutes les cartes vues (possédées ou non) avec nom, image, rareté, catégorie, atk/def ; `copies` y fait référence par `card_id`.
 Les schémas Zod sont dans `src/lib/db/schemas.ts`. Les dates sont stockées en millisecondes (`Date.now()`).
 Raretés : `C`, `PC`, `R`, `SR`, `UR`, `L`.

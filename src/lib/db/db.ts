@@ -1,9 +1,10 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
-import type { Copy, Listing, Price, Rarity } from './schemas';
+import type { Card, Copy, Listing, Price, Rarity } from './schemas';
 
 export const DB_NAME = 'wikimaster';
 
 export type WikiMasterDB = Dexie & {
+  cards: EntityTable<Card, 'card_id'>;
   copies: EntityTable<Copy, 'copy_id'>;
   prices: Table<Price, [string, Rarity]>;
   listings: EntityTable<Listing, 'listing_id'>;
@@ -20,6 +21,35 @@ export function createDb(name: string = DB_NAME): WikiMasterDB {
     prices: '[card_id+rarity]',
     listings: 'listing_id, card_id, [card_id+rarity], status, listed_at',
   });
+
+  // v2 : table cards ; le nom et l'image quittent copies pour cards.
+  db.version(2)
+    .stores({ cards: 'card_id, rarity, category, name' })
+    .upgrade(async (tx) => {
+      const copies = tx.table('copies');
+      const cards = new Map<string, Card>();
+      for (const copy of (await copies.toArray()) as Record<string, unknown>[]) {
+        const card_id = copy.card_id as string;
+        if (cards.has(card_id)) continue;
+        cards.set(card_id, {
+          card_id,
+          name: String(copy.name ?? ''),
+          rarity: copy.rarity as Rarity,
+          image_url: (copy.image_url as string) || null,
+          hide_image: false,
+          wikipedia_url: null,
+          category: null,
+          atk: null,
+          def: null,
+          updated_at: 0,
+        });
+      }
+      await tx.table('cards').bulkPut([...cards.values()]);
+      await copies.toCollection().modify((copy: Record<string, unknown>) => {
+        delete copy.name;
+        delete copy.image_url;
+      });
+    });
   return db;
 }
 

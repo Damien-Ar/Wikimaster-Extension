@@ -9,7 +9,27 @@ export type Rarity = z.infer<typeof raritySchema>;
 const timestamp = z.number().int().nonnegative();
 const id = z.string().min(1);
 
-/** Un exemplaire possédé. Une ligne par copie. */
+/**
+ * Une carte du jeu, possédée ou non (utile pour la page des familles).
+ * Remplie à partir de l'objet `card` des réponses du site.
+ */
+export const cardSchema = z.object({
+  card_id: id,
+  /** wikipedia_title côté site. */
+  name: z.string(),
+  rarity: raritySchema,
+  image_url: z.string().nullable(),
+  /** Le site masque l'image de certaines cartes. */
+  hide_image: z.boolean(),
+  wikipedia_url: z.string().nullable(),
+  category: z.string().nullable(),
+  atk: z.number().nullable(),
+  def: z.number().nullable(),
+  updated_at: timestamp,
+});
+export type Card = z.infer<typeof cardSchema>;
+
+/** Un exemplaire possédé. Une ligne par copie ; le nom et l'image sont dans cards. */
 export const copySchema = z.object({
   copy_id: id,
   card_id: id,
@@ -20,9 +40,6 @@ export const copySchema = z.object({
   /** Date d'obtention (obtained_at côté site). */
   added_at: timestamp,
   tags: z.array(z.string().min(1)),
-  /** Nom et image de la carte, gardés pour nos propres écrans. */
-  name: z.string(),
-  image_url: z.string(),
 });
 export type Copy = z.infer<typeof copySchema>;
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getJson, type FetchLike } from '../api/client';
-import { raritySchema, type Copy } from '../db/schemas';
+import { raritySchema, type Card, type Copy } from '../db/schemas';
 
 /**
  * Réponse de GET /api/my-collection?sort=…&page=…&stats=0 (pages numérotées à partir de 0).
@@ -28,6 +28,11 @@ export const collectionEntrySchema = z.object({
     wikipedia_title: z.string(),
     rarity: raritySchema,
     image_url: z.string().nullish(),
+    hide_image: z.boolean().nullish(),
+    wikipedia_url: z.string().nullish(),
+    category: z.string().nullish(),
+    atk: z.number().nullish(),
+    def: z.number().nullish(),
   }),
 });
 export type CollectionEntry = z.infer<typeof collectionEntrySchema>;
@@ -56,13 +61,30 @@ export function entryToCopy(entry: CollectionEntry): Copy {
     starred: entry.starred,
     added_at: Number.isFinite(addedAt) ? addedAt : 0,
     tags: [...new Set((entry.tags ?? []).map((t) => t.name.trim()).filter(Boolean))],
-    name: entry.card.wikipedia_title,
-    image_url: entry.card.image_url ?? '',
+  };
+}
+
+/** Extrait la carte d'une entrée pour la table cards. */
+export function entryToCard(entry: CollectionEntry, now: number = Date.now()): Card {
+  const { card } = entry;
+  return {
+    card_id: card.id,
+    name: card.wikipedia_title,
+    rarity: card.rarity,
+    image_url: card.image_url || null,
+    hide_image: card.hide_image ?? false,
+    wikipedia_url: card.wikipedia_url ?? null,
+    category: card.category ?? null,
+    atk: card.atk ?? null,
+    def: card.def ?? null,
+    updated_at: now,
   };
 }
 
 export type ParsedCollectionPage = {
   copies: Copy[];
+  /** Cartes distinctes de la page. */
+  cards: Card[];
   /** Entrées ignorées car leur forme ne correspond pas au schéma. */
   rejected: { index: number; issues: string }[];
   /** Entrées avec count > 1 : une seule ligne est écrite, à traiter si le cas se présente. */
@@ -70,9 +92,10 @@ export type ParsedCollectionPage = {
   total: number | null;
 };
 
-export function parseCollectionPage(json: unknown): ParsedCollectionPage {
+export function parseCollectionPage(json: unknown, now: number = Date.now()): ParsedCollectionPage {
   const page = collectionPageSchema.parse(json);
   const copies: Copy[] = [];
+  const cards = new Map<string, Card>();
   const rejected: ParsedCollectionPage['rejected'] = [];
   let grouped = 0;
 
@@ -80,12 +103,13 @@ export function parseCollectionPage(json: unknown): ParsedCollectionPage {
     const result = collectionEntrySchema.safeParse(raw);
     if (result.success) {
       copies.push(entryToCopy(result.data));
+      cards.set(result.data.card.id, entryToCard(result.data, now));
       if (result.data.count > 1) grouped += 1;
     }
     else rejected.push({ index, issues: z.prettifyError(result.error) });
   });
 
-  return { copies, rejected, grouped, total: page.total ?? null };
+  return { copies, cards: [...cards.values()], rejected, grouped, total: page.total ?? null };
 }
 
 export async function fetchCollectionPage(

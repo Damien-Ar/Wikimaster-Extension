@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createDb, copySchema, listingSchema, priceSchema, type WikiMasterDB } from '../src/lib/db';
+import Dexie from 'dexie';
+import { createDb, cardSchema, copySchema, listingSchema, priceSchema, type WikiMasterDB } from '../src/lib/db';
 
 const CARD = '0b8f3a52-6c1d-4f4e-9a57-2f0c1e7d9b10';
 
@@ -16,7 +17,7 @@ describe('base WikiMasters', () => {
   });
 
   it('crée les trois tables avec leurs clés et index', () => {
-    expect(db.tables.map((t) => t.name).sort()).toEqual(['copies', 'listings', 'prices']);
+    expect(db.tables.map((t) => t.name).sort()).toEqual(['cards', 'copies', 'listings', 'prices']);
 
     const copies = db.table('copies').schema;
     expect(copies.primKey.name).toBe('copy_id');
@@ -25,6 +26,7 @@ describe('base WikiMasters', () => {
     );
     expect(copies.idxByName.tags?.multi).toBe(true);
 
+    expect(db.table('cards').schema.primKey.name).toBe('card_id');
     expect(db.table('prices').schema.primKey.name).toBe('[card_id+rarity]');
     expect(db.table('listings').schema.primKey.name).toBe('listing_id');
   });
@@ -38,10 +40,23 @@ describe('base WikiMasters', () => {
       starred: true,
       added_at: 1_700_000_000_000,
       tags: ['échange', 'favori'],
-      name: 'Tour Eiffel',
-      image_url: 'https://example.test/eiffel.png',
     });
     await db.copies.add(copy);
+    await db.cards.put(
+      cardSchema.parse({
+        card_id: CARD,
+        name: 'Tour Eiffel',
+        rarity: 'SR',
+        image_url: null,
+        hide_image: false,
+        wikipedia_url: null,
+        category: 'monument',
+        atk: null,
+        def: null,
+        updated_at: 0,
+      }),
+    );
+    expect(await db.cards.where('category').equals('monument').count()).toBe(1);
     expect(await db.copies.where({ card_id: CARD, rarity: 'SR' }).count()).toBe(1);
     expect(await db.copies.where('tags').equals('favori').count()).toBe(1);
 
@@ -72,5 +87,29 @@ describe('base WikiMasters', () => {
 
   it('refuse une rareté inconnue', () => {
     expect(() => priceSchema.parse({ card_id: CARD, rarity: 'XX', avg: 1, min: 1, max: 1, count: 1, updated_at: 0 })).toThrow();
+  });
+});
+
+describe('migration v1 → v2', () => {
+  it('déplace le nom et l’image des exemplaires vers cards', async () => {
+    const name = `test-${crypto.randomUUID()}`;
+    const v1 = new Dexie(name);
+    v1.version(1).stores({
+      copies: 'copy_id, card_id, [card_id+rarity], added_at, *tags',
+      prices: '[card_id+rarity]',
+      listings: 'listing_id, card_id, [card_id+rarity], status, listed_at',
+    });
+    await v1.table('copies').add({
+      copy_id: 'c1', card_id: CARD, rarity: 'C', shiny: false, starred: false,
+      added_at: 1, tags: [], name: 'Ayala Pines', image_url: 'https://example.test/a.jpg',
+    });
+    v1.close();
+
+    const db = createDb(name);
+    await db.open();
+    expect(await db.copies.get('c1')).not.toHaveProperty('name');
+    expect(await db.copies.get('c1')).not.toHaveProperty('image_url');
+    expect(await db.cards.get(CARD)).toMatchObject({ name: 'Ayala Pines', image_url: 'https://example.test/a.jpg', rarity: 'C' });
+    await db.delete();
   });
 });

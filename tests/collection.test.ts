@@ -46,8 +46,6 @@ describe('réponse de /api/my-collection', () => {
         starred: false,
         added_at: Date.parse('2026-11-30T10:00:00.000Z'),
         tags: ['Échange'],
-        name: 'Tour Eiffel',
-        image_url: 'https://upload.wikimedia.org/eiffel.jpg',
       },
     ]);
   });
@@ -66,10 +64,27 @@ describe('réponse de /api/my-collection', () => {
         starred: false,
         added_at: Date.parse('2026-12-04T19:02:08.099865+00:00'),
         tags: [],
-        name: 'Ayala Pines',
-        image_url: realPage.collection[0]!.card.image_url,
       },
     ]);
+  });
+
+  it('extrait chaque carte une seule fois', () => {
+    const { cards } = parseCollectionPage(realPage, 42);
+    expect(cards).toEqual([
+      {
+        card_id: '898cb1f2-ff6c-4aa1-9336-90f8adbfab39',
+        name: 'Ayala Pines',
+        rarity: 'C',
+        image_url: realPage.collection[0]!.card.image_url,
+        hide_image: false,
+        wikipedia_url: 'https://fr.wikipedia.org/wiki/Ayala_Pines',
+        category: 'psychologue clinicienne',
+        atk: 1729,
+        def: 4095,
+        updated_at: 42,
+      },
+    ]);
+    expect(parseCollectionPage({ collection: [entry(1), entry(2)] }).cards).toHaveLength(1);
   });
 
   it('compte les entrées qui regroupent plusieurs exemplaires', () => {
@@ -78,9 +93,9 @@ describe('réponse de /api/my-collection', () => {
 
   it('accepte les étiquettes imbriquées et une image absente', () => {
     const raw = entry(2, { tags: [{ tag: { name: 'Favori' } }], card: { ...entry(2).card, image_url: null } });
-    const [copy] = parseCollectionPage({ collection: [raw] }).copies;
-    expect(copy?.tags).toEqual(['Favori']);
-    expect(copy?.image_url).toBe('');
+    const { copies, cards } = parseCollectionPage({ collection: [raw] });
+    expect(copies[0]?.tags).toEqual(['Favori']);
+    expect(cards[0]?.image_url).toBeNull();
   });
 
   it('ignore une entrée invalide sans perdre les autres', () => {
@@ -118,7 +133,8 @@ describe('chargement de la première page', () => {
 
     expect(calls[0]?.url).toBe('https://www.wiki-masters.com/api/my-collection?sort=added&page=0&stats=0');
     expect(calls[0]?.init?.credentials).toBe('include');
-    expect(result).toEqual({ saved: 2, rejected: 0, total: 2 });
+    expect(result).toEqual({ saved: 2, cards: 1, rejected: 0, total: 2 });
+    expect((await db.cards.get(CARD))?.name).toBe('Tour Eiffel');
     expect(await db.copies.where({ card_id: CARD, rarity: 'SR' }).count()).toBe(2);
 
     // Relancer ne crée pas de doublons : copy_id est la clé.
