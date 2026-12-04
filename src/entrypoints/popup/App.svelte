@@ -2,12 +2,13 @@
   import { onDestroy } from 'svelte';
   import { browser } from 'wxt/browser';
   import { db } from '@/lib/db';
-  import type { LoadFirstPageResponse, PriceJobState, Request } from '@/lib/messages';
+  import type { EnqueueResponse, LoadFirstPageResponse, Request, WorkerStatus } from '@/lib/messages';
 
   let counts = $state(readCounts());
   let loading = $state(false);
   let status = $state<{ kind: 'ok' | 'error'; text: string } | null>(null);
-  let priceJob = $state<PriceJobState>({ state: 'idle' });
+  let worker = $state<WorkerStatus | null>(null);
+  let priceMessage = $state<{ kind: 'ok' | 'error'; text: string } | null>(null);
   let now = $state(Date.now());
 
   function readCounts() {
@@ -38,30 +39,35 @@
     }
   }
 
-  // Le chargement des prix tourne dans le service worker ; le popup suit son état.
-  async function refreshPrices() {
-    const previous = priceJob.state;
-    priceJob = await send<PriceJobState>({ type: 'prices:status' });
+  // Les prix sont chargés par le job du service worker ; le popup suit la file.
+  async function refreshWorker() {
+    const before = worker?.queued;
+    worker = await send<WorkerStatus>({ type: 'prices:status' });
     now = Date.now();
-    if (priceJob.state === 'running' || previous === 'running') counts = readCounts();
+    if (before !== undefined && before !== worker.queued) counts = readCounts();
   }
-  const timer = setInterval(refreshPrices, 1000);
-  refreshPrices();
+  const timer = setInterval(refreshWorker, 1000);
+  refreshWorker();
   onDestroy(() => clearInterval(timer));
 
   async function loadPrices() {
-    priceJob = await send<PriceJobState>({ type: 'prices:start' });
+    const res = await send<EnqueueResponse>({ type: 'prices:enqueue-collection' });
+    priceMessage = res.ok
+      ? { kind: 'ok', text: res.data.added ? `${res.data.added} prix ajoutés à la file.` : 'Prix de la collection déjà à jour.' }
+      : { kind: 'error', text: res.error };
+    await refreshWorker();
   }
 
-  function priceText(job: PriceJobState): string | null {
-    if (job.state === 'idle') return null;
-    if (job.state === 'error') return `Arrêt : ${job.error}`;
-    const { total, done, failed, waitingUntil } = job.progress;
-    let text = job.state === 'running' ? `Prix : ${done} / ${total} cartes` : `Prix chargés : ${done} carte${done > 1 ? 's' : ''}`;
-    if (failed) text += `, ${failed} en échec`;
-    if (job.state === 'finished' && total === 0) text = 'Prix déjà à jour.';
-    if (waitingUntil) text += ` — limite du site, reprise dans ${Math.max(0, Math.ceil((waitingUntil - now) / 1000))} s`;
-    return text;
+  const time = (ms: number) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+  function workerText(w: WorkerStatus | null): string | null {
+    if (!w) return null;
+    if (w.state === 'paused' && w.pausedUntil) {
+      const left = Math.max(0, Math.ceil((w.pausedUntil - now) / 1000));
+      return `En pause : ${w.pauseReason} Reprise à ${time(w.pausedUntil)} (${left} s). File : ${w.queued}.`;
+    }
+    if (w.queued === 0) return null;
+    return `File des prix : ${w.queued} en attente${w.state === 'running' ? ' (en cours)' : ''}.`;
   }
 </script>
 
@@ -88,11 +94,12 @@
     <p class={status.kind}>{status.text}</p>
   {/if}
 
-  <button onclick={loadPrices} disabled={priceJob.state === 'running'}>
-    {priceJob.state === 'running' ? 'Prix en cours…' : 'Charger les prix'}
-  </button>
-  {#if priceText(priceJob)}
-    <p class={priceJob.state === 'error' ? 'error' : 'ok'}>{priceText(priceJob)}</p>
+  <button onclick={loadPrices}>Charger les prix</button>
+  {#if priceMessage}
+    <p class={priceMessage.kind}>{priceMessage.text}</p>
+  {/if}
+  {#if workerText(worker)}
+    <p class={worker?.state === 'paused' ? 'error' : 'ok'}>{workerText(worker)}</p>
   {/if}
 </main>
 

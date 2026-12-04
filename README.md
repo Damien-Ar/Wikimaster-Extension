@@ -42,11 +42,18 @@ Le popup affiche le nombre de lignes de chaque table, ce qui confirme que la bas
 | `cards`    | `card_id`           | `rarity`, `category`, `name`                       |
 | `copies`   | `copy_id`           | `card_id`, `[card_id+rarity]`, `added_at`, `*tags` |
 | `prices`   | `[card_id+rarity]`  | `card_id`, `loaded_at`                             |
+| `price_queue` | `[card_id+rarity]` | `card_id`, `[priority+enqueued_at]`             |
 | `listings` | `listing_id`        | `card_id`, `[card_id+rarity]`, `status`, `listed_at` |
 
 `cards` contient toutes les cartes vues (possédées ou non) avec nom, image, rareté, catégorie, atk/def ; `copies` y fait référence par `card_id`.
 `prices` garde, par carte et rareté, la semaine la plus récente parmi les 4 semaines complètes avant la semaine courante
 (lundi UTC) : `count`, `avg`, `min`, `max`, `stats_date` (début de cette semaine) et `loaded_at` (date du chargement).
-Sans semaine valide, la carte est invendue : `count = 0`, le reste à `null`. Règles et seuils dans `src/lib/prices/history.ts`.
+Sans semaine valide, la carte est invendue : `count = 0`, le reste à `null`. Seule la rareté demandée est enregistrée.
+Un prix est à jour s'il porte sur la semaine complète précédente ; sinon il est rechargé s'il a été chargé il y a plus de 7 jours.
+Règles et seuils dans `src/lib/prices/history.ts`.
+
+Toutes les demandes de prix passent par `price_queue` (`src/lib/prices/queue.ts`, priorité 0 = affiché à l'écran, 10 = collection).
+Un job unique du service worker (`src/lib/prices/worker.ts`) la vide : une requête à la fois, 3 à 5 s d'écart,
+pause de 2 min sur 429 / 403 `automation_limit` (5 min si la session manque), reprise par alarme après le sommeil du service worker.
 Les schémas Zod sont dans `src/lib/db/schemas.ts`. Les dates sont stockées en millisecondes (`Date.now()`).
 Raretés : `C`, `PC`, `R`, `SR`, `UR`, `L`.

@@ -69,6 +69,20 @@ export const priceSchema = z
 export type Price = z.infer<typeof priceSchema>;
 
 /**
+ * Demande de prix en attente, traitée par le job unique du service worker.
+ * La clé [card_id+rarity] évite les doublons ; la plus petite priorité passe en premier.
+ */
+export const queuedPriceSchema = z.object({
+  card_id: id,
+  rarity: raritySchema,
+  priority: z.number().int().nonnegative(),
+  enqueued_at: timestamp,
+  /** Échecs déjà subis (hors limite du site et session absente). */
+  attempts: z.number().int().nonnegative(),
+});
+export type QueuedPrice = z.infer<typeof queuedPriceSchema>;
+
+/**
  * Une mise en vente de l'utilisateur. Mettre une carte en vente la retire de la collection ;
  * si elle ne se vend pas, elle revient avec un nouveau copy_id.
  * Le statut reste une chaîne libre tant que les valeurs de l'API ne sont pas figées

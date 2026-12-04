@@ -1,8 +1,12 @@
 import { browser } from 'wxt/browser';
 import { loadFirstCollectionPage } from '@/lib/collection/load';
 import { db } from '@/lib/db';
-import type { LoadFirstPageResponse, PriceJobState, Request } from '@/lib/messages';
-import { loadOwnedCardPrices } from '@/lib/prices/load';
+import type { EnqueueResponse, LoadFirstPageResponse, Request } from '@/lib/messages';
+import { enqueueCollectionPrices, enqueuePrices } from '@/lib/prices/queue';
+import { INITIAL_WORKER_STATE, PriceWorker, type WorkerState } from '@/lib/prices/worker';
+
+const ALARM = 'price-worker';
+const STATE_KEY = 'priceWorker';
 
 export default defineBackground(() => {
   // Ouvre la base au démarrage pour qu'elle soit créée dès l'installation.
@@ -10,47 +14,67 @@ export default defineBackground(() => {
     .then(() => console.info(`[WikiMasters] base « ${db.name} » prête (v${db.verno})`))
     .catch((err) => console.error('[WikiMasters] ouverture de la base impossible', err));
 
-  let priceJob: PriceJobState = { state: 'idle' };
+  const worker = new PriceWorker({
+    db,
+    loadState: async () => {
+      const stored = await browser.storage.local.get(STATE_KEY);
+      return { ...INITIAL_WORKER_STATE, ...(stored[STATE_KEY] as Partial<WorkerState> | undefined) };
+    },
+    saveState: (state) => browser.storage.local.set({ [STATE_KEY]: state }),
+    wakeAt: (when) => void browser.alarms.create(ALARM, { when }),
+  });
 
-  function startPriceJob() {
-    if (priceJob.state === 'running') return;
-    priceJob = { state: 'running', progress: { total: 0, done: 0, failed: 0, waitingUntil: null } };
-    // Un appel d'API toutes les 20 s empêche Chrome d'endormir le service worker pendant les attentes.
+  /** Lance le job ; un appel d'API toutes les 20 s empêche Chrome d'endormir le service worker. */
+  function runWorker() {
+    if (worker.running) return;
     const keepAlive = setInterval(() => void browser.runtime.getPlatformInfo(), 20_000);
-    loadOwnedCardPrices(db, {
-      onProgress: (progress) => {
-        priceJob = { state: 'running', progress };
-      },
-    })
-      .then((progress) => {
-        priceJob = { state: 'finished', progress };
-      })
-      .catch((err: unknown) => {
-        console.error('[WikiMasters] chargement des prix interrompu', err);
-        const progress = priceJob.state === 'running' ? priceJob.progress : null;
-        priceJob = { state: 'error', error: err instanceof Error ? err.message : String(err), progress };
-      })
+    worker
+      .kick()
+      .catch((err) => console.error('[WikiMasters] job des prix interrompu', err))
       .finally(() => clearInterval(keepAlive));
   }
+
+  // Reprise après une pause (alarme) ou au réveil du service worker.
+  browser.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === ALARM) runWorker();
+  });
+  runWorker();
+
+  const reply = <T>(promise: Promise<T>, sendResponse: (r: unknown) => void, label: string) => {
+    promise
+      .then((data) => sendResponse({ ok: true, data }))
+      .catch((err: unknown) => {
+        console.error(`[WikiMasters] ${label}`, err);
+        sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) });
+      });
+    return true; // réponse asynchrone
+  };
 
   browser.runtime.onMessage.addListener((message: Request, _sender, sendResponse) => {
     switch (message?.type) {
       case 'collection:load-first-page':
-        loadFirstCollectionPage(db)
-          .then((data) => sendResponse({ ok: true, data } satisfies LoadFirstPageResponse))
-          .catch((err: unknown) => {
-            console.error('[WikiMasters] chargement de la collection impossible', err);
-            const error = err instanceof Error ? err.message : String(err);
-            sendResponse({ ok: false, error } satisfies LoadFirstPageResponse);
-          });
-        return true; // réponse asynchrone
-      case 'prices:start':
-        startPriceJob();
-        sendResponse(priceJob);
-        return;
+        return reply(loadFirstCollectionPage(db), sendResponse, 'chargement de la collection impossible');
+      case 'prices:enqueue-collection':
+        return reply(
+          enqueueCollectionPrices(db).then((added) => {
+            runWorker();
+            return { added } satisfies (EnqueueResponse & { ok: true })['data'];
+          }),
+          sendResponse,
+          'mise en file des prix impossible',
+        );
+      case 'prices:enqueue':
+        return reply(
+          enqueuePrices(db, message.requests, message.priority).then((added) => {
+            runWorker();
+            return { added };
+          }),
+          sendResponse,
+          'mise en file des prix impossible',
+        );
       case 'prices:status':
-        sendResponse(priceJob);
-        return;
+        worker.status().then(sendResponse);
+        return true;
     }
   });
 });

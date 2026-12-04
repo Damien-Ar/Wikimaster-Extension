@@ -1,12 +1,15 @@
 import { z } from 'zod';
-import { RARITIES, raritySchema, type Price, type Rarity } from '../db/schemas';
+import { type Price, type Rarity } from '../db/schemas';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Au-delà, la moyenne est signalée comme trop vieille (date de la semaine retenue). */
 export const AVERAGE_OUTDATED_AFTER_MS = 14 * DAY_MS;
-/** Au-delà, un prix affiché doit être rechargé (date du chargement). Valeur provisoire. */
-export const PRICE_RELOAD_AFTER_MS = 3 * DAY_MS;
+/**
+ * Un prix chargé il y a moins longtemps n'est pas redemandé, même s'il n'est pas de la semaine visée.
+ * Étale les rechargements sur la semaine au lieu de tout recharger le lundi.
+ */
+export const RELOAD_MIN_AGE_MS = 7 * DAY_MS;
 /** Nombre de semaines complètes regardées avant la semaine courante. */
 export const WEEKS_WINDOW = 4;
 
@@ -55,28 +58,18 @@ export function pickRecentWeek(weekly: readonly unknown[] | null | undefined, no
   return best;
 }
 
-/**
- * Convertit une réponse price-history en lignes prices.
- * Une ligne par rareté renvoyée par le site, plus une pour chaque rareté de `alsoRarities`
- * absente de la réponse (invendue).
- */
-export function pricesFromHistory(
-  cardId: string,
-  json: unknown,
-  { now, alsoRarities = [] }: { now: number; alsoRarities?: readonly Rarity[] },
-): Price[] {
-  const history = priceHistorySchema.parse(json);
-  const rows = new Map<Rarity, Price>();
+/** Lundi de la semaine complète précédente : la semaine dont on vise les prix. */
+export function previousWeekStart(now: number): string {
+  return isoDay(Date.parse(currentWeekStart(now)) - 7 * DAY_MS);
+}
 
-  for (const [key, value] of Object.entries(history.by_rarity)) {
-    const rarity = raritySchema.safeParse(key);
-    if (!rarity.success) continue;
-    rows.set(rarity.data, toPrice(cardId, rarity.data, pickRecentWeek(value?.weekly, now), now));
-  }
-  for (const rarity of alsoRarities) {
-    if (!rows.has(rarity)) rows.set(rarity, toPrice(cardId, rarity, null, now));
-  }
-  return RARITIES.filter((r) => rows.has(r)).map((r) => rows.get(r)!);
+/**
+ * Convertit une réponse price-history en ligne prices pour la rareté demandée.
+ * Rareté absente de la réponse, ou sans semaine valide : carte invendue (count 0).
+ */
+export function priceFromHistory(cardId: string, rarity: Rarity, json: unknown, now: number): Price {
+  const history = priceHistorySchema.parse(json);
+  return toPrice(cardId, rarity, pickRecentWeek(history.by_rarity[rarity]?.weekly, now), now);
 }
 
 function toPrice(card_id: string, rarity: Rarity, week: Week | null, loaded_at: number): Price {
@@ -100,7 +93,14 @@ export function isAverageOutdated(price: Pick<Price, 'stats_date'>, now: number)
   return price.stats_date !== null && now - Date.parse(price.stats_date) > AVERAGE_OUTDATED_AFTER_MS;
 }
 
-/** Le prix doit être (re)chargé avant d'être affiché. */
-export function needsReload(price: Pick<Price, 'loaded_at'> | undefined, now: number): boolean {
-  return !price || now - price.loaded_at > PRICE_RELOAD_AFTER_MS;
+/**
+ * Le prix doit être (re)chargé. On vise la semaine complète précédente : un prix de cette semaine-là
+ * est à jour. Un prix plus ancien, ou une carte invendue, est rechargé s'il a été chargé il y a
+ * plus de 7 jours (pas de rechargement en masse le lundi, pas de boucle sur les invendues).
+ */
+export function needsReload(price: Pick<Price, 'loaded_at' | 'stats_date'> | undefined, now: number): boolean {
+  if (!price) return true;
+  const target = previousWeekStart(now);
+  if (price.stats_date !== null && price.stats_date >= target) return false;
+  return now - price.loaded_at > RELOAD_MIN_AGE_MS;
 }

@@ -1,19 +1,19 @@
 import type { LoadResult } from './collection/load';
-import type { PriceProgress } from './prices/load';
+import type { PriceRequest } from './prices/queue';
+import type { WorkerStatus } from './prices/worker';
 
-/** Messages échangés entre le popup et le service worker. */
+/** Messages échangés entre les pages de l'extension et le service worker. */
 export type Request =
   | { type: 'collection:load-first-page' }
-  | { type: 'prices:start' }
+  /** Met en file les prix de toute la collection. Réponse : EnqueueResponse. */
+  | { type: 'prices:enqueue-collection' }
+  /** Met en file des prix précis (ex. cartes affichées). Réponse : EnqueueResponse. */
+  | { type: 'prices:enqueue'; requests: PriceRequest[]; priority: number }
+  /** Réponse : WorkerStatus. */
   | { type: 'prices:status' };
 
 export type Response<T> = { ok: true; data: T } | { ok: false; error: string };
 
 export type LoadFirstPageResponse = Response<LoadResult>;
-
-/** État du chargement des prix, tenu par le service worker. */
-export type PriceJobState =
-  | { state: 'idle' }
-  | { state: 'running'; progress: PriceProgress }
-  | { state: 'finished'; progress: PriceProgress }
-  | { state: 'error'; error: string; progress: PriceProgress | null };
+export type EnqueueResponse = Response<{ added: number }>;
+export type { WorkerStatus };

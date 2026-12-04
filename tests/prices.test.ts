@@ -1,20 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { NotLoggedInError, type FetchLike } from '../src/lib/api/client';
-import { createDb, priceSchema, type WikiMasterDB } from '../src/lib/db';
+import type { FetchLike } from '../src/lib/api/client';
+import { createDb, priceSchema, type Price, type WikiMasterDB } from '../src/lib/db';
 import {
   currentWeekStart,
   isAverageOutdated,
   needsReload,
   pickRecentWeek,
-  pricesFromHistory,
+  previousWeekStart,
+  priceFromHistory,
 } from '../src/lib/prices/history';
-import { loadOwnedCardPrices, priceHistoryPath } from '../src/lib/prices/load';
+import { enqueueCollectionPrices, enqueuePrices, PRIORITY } from '../src/lib/prices/queue';
+import { INITIAL_WORKER_STATE, PriceWorker, priceHistoryPath, type WorkerState } from '../src/lib/prices/worker';
 
-// Vendredi 4 décembre 2026, 20 h UTC : semaine courante = lundi 30/11.
+// Vendredi 4 décembre 2026, 20 h UTC : semaine courante = lundi 30/11, semaine visée = 23/11.
 // Semaines complètes retenues : 02/11, 09/11, 16/11 et 23/11.
 const NOW = Date.parse('2026-12-04T20:00:00Z');
 const CARD = '898cb1f2-ff6c-4aa1-9336-90f8adbfab39';
 const week = (start: string, avg = 100, count = 2) => ({ start, avg, min: avg - 10, max: avg + 10, count });
+const price = (over: Partial<Price> = {}): Price => ({
+  card_id: 'card-a', rarity: 'C', count: 2, avg: 100, min: 90, max: 110, stats_date: '2026-11-23', loaded_at: NOW, ...over,
+});
 
 describe('choix de la semaine', () => {
   it('calcule le lundi de la semaine courante (UTC)', () => {
@@ -57,104 +62,187 @@ describe('conversion de price-history', () => {
         },
       },
     };
-    expect(pricesFromHistory(CARD, json, { now: NOW })).toEqual([
-      { card_id: CARD, rarity: 'C', count: 0, avg: null, min: null, max: null, stats_date: null, loaded_at: NOW },
-    ]);
+    expect(priceFromHistory(CARD, 'C', json, NOW)).toEqual({
+      card_id: CARD, rarity: 'C', count: 0, avg: null, min: null, max: null, stats_date: null, loaded_at: NOW,
+    });
   });
 
-  it('garde chaque rareté renvoyée et ajoute les raretés possédées absentes', () => {
-    const json = { by_rarity: { R: { weekly: [week('2026-11-23', 300, 4)] }, ZZ: { weekly: [] } } };
-    const rows = pricesFromHistory(CARD, json, { now: NOW, alsoRarities: ['C'] });
-    expect(rows).toEqual([
-      { card_id: CARD, rarity: 'C', count: 0, avg: null, min: null, max: null, stats_date: null, loaded_at: NOW },
-      { card_id: CARD, rarity: 'R', count: 4, avg: 300, min: 290, max: 310, stats_date: '2026-11-23', loaded_at: NOW },
-    ]);
-    for (const row of rows) expect(priceSchema.safeParse(row).success).toBe(true);
+  it('ne garde que la rareté demandée', () => {
+    const json = { by_rarity: { R: { weekly: [week('2026-11-23', 300, 4)] }, C: { weekly: [week('2026-11-16', 5, 1)] } } };
+    const row = priceFromHistory(CARD, 'R', json, NOW);
+    expect(row).toEqual({ card_id: CARD, rarity: 'R', count: 4, avg: 300, min: 290, max: 310, stats_date: '2026-11-23', loaded_at: NOW });
+    expect(priceSchema.safeParse(row).success).toBe(true);
+    expect(priceFromHistory(CARD, 'L', json, NOW).count).toBe(0);
   });
 
   it('rejette une réponse sans by_rarity', () => {
-    expect(() => pricesFromHistory(CARD, { error: 'x' }, { now: NOW })).toThrow();
+    expect(() => priceFromHistory(CARD, 'C', { error: 'x' }, NOW)).toThrow();
   });
 });
 
 describe('fraîcheur', () => {
+  it('vise la semaine précédente', () => {
+    expect(previousWeekStart(NOW)).toBe('2026-11-23');
+  });
+
   it('signale une moyenne de plus de deux semaines', () => {
     expect(isAverageOutdated({ stats_date: '2026-11-23' }, NOW)).toBe(false);
     expect(isAverageOutdated({ stats_date: '2026-11-16' }, NOW)).toBe(true);
     expect(isAverageOutdated({ stats_date: null }, NOW)).toBe(false);
   });
 
-  it('recharge un prix absent ou trop vieux', () => {
+  it('recharge un prix antérieur à la semaine du 23/11 s’il a été chargé il y a plus de 7 jours', () => {
+    const DAY = 24 * 3600_000;
     expect(needsReload(undefined, NOW)).toBe(true);
-    expect(needsReload({ loaded_at: NOW - 60_000 }, NOW)).toBe(false);
-    expect(needsReload({ loaded_at: NOW - 4 * 24 * 3600_000 }, NOW)).toBe(true);
+    // Semaine visée : à jour, quel que soit l'âge du chargement.
+    expect(needsReload(price({ stats_date: '2026-11-23', loaded_at: NOW - 20 * DAY }), NOW)).toBe(false);
+    // 16/11 ou invendue, chargés il y a plus de 7 jours : à recharger.
+    expect(needsReload(price({ stats_date: '2026-11-16', loaded_at: NOW - 8 * DAY }), NOW)).toBe(true);
+    expect(needsReload(price({ count: 0, stats_date: null, loaded_at: NOW - 8 * DAY }), NOW)).toBe(true);
+    // Chargés il y a moins de 7 jours (même avant lundi) : on attend.
+    expect(needsReload(price({ stats_date: '2026-11-16', loaded_at: NOW - 6 * DAY }), NOW)).toBe(false);
+    expect(needsReload(price({ count: 0, stats_date: null, loaded_at: NOW - 6 * DAY }), NOW)).toBe(false);
   });
 });
 
-describe('chargement des prix des cartes possédées', () => {
+describe('file des prix', () => {
   let db: WikiMasterDB;
-  const sleeps: number[] = [];
-  const sleep = async (ms: number) => {
-    sleeps.push(ms);
-  };
-  const json = (body: unknown, status = 200) =>
-    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
   beforeEach(async () => {
-    sleeps.length = 0;
     db = createDb(`test-${crypto.randomUUID()}`);
     await db.open();
-    const copy = { shiny: false, starred: false, added_at: 0, tags: [] };
-    await db.copies.bulkAdd([
-      { ...copy, copy_id: 'a1', card_id: 'card-a', rarity: 'C' },
-      { ...copy, copy_id: 'a2', card_id: 'card-a', rarity: 'C' },
-      { ...copy, copy_id: 'b1', card_id: 'card-b', rarity: 'SR' },
-    ]);
   });
 
   afterEach(async () => {
     await db.delete();
   });
 
-  it('fait une requête par carte, espacées de 3 à 5 s, et écrit les prix', async () => {
-    const urls: string[] = [];
-    const fetchImpl: FetchLike = async (url) => {
-      urls.push(url);
-      return json({ by_rarity: url.includes('card-a') ? { C: { weekly: [week('2026-11-23')] } } : {} });
-    };
-    const result = await loadOwnedCardPrices(db, { fetchImpl, sleep, now: () => NOW, random: () => 0.5 });
-
-    expect(urls).toEqual([`https://www.wiki-masters.com${priceHistoryPath('card-a')}`, `https://www.wiki-masters.com${priceHistoryPath('card-b')}`]);
-    expect(sleeps).toEqual([4000]);
-    expect(result).toEqual({ total: 2, done: 2, failed: 0, waitingUntil: null });
-    expect(await db.prices.get(['card-a', 'C'])).toMatchObject({ count: 2, avg: 100, stats_date: '2026-11-23' });
-    expect(await db.prices.get(['card-b', 'SR'])).toMatchObject({ count: 0, avg: null });
-
-    // Relancé tout de suite : rien à recharger.
-    urls.length = 0;
-    expect((await loadOwnedCardPrices(db, { fetchImpl, sleep, now: () => NOW })).total).toBe(0);
-    expect(urls).toEqual([]);
-  });
-
-  it('attend 2 min sur automation_limit puis reprend la même carte', async () => {
-    let calls = 0;
-    const fetchImpl: FetchLike = async () => {
-      calls += 1;
-      return calls === 1 ? json({ code: 'automation_limit' }, 403) : json({ by_rarity: {} });
-    };
-    const result = await loadOwnedCardPrices(db, { fetchImpl, sleep, now: () => NOW, random: () => 0 });
-    expect(sleeps[0]).toBe(120_000);
-    expect(calls).toBe(3);
-    expect(result.done).toBe(2);
-  });
-
-  it('passe à la carte suivante sur une erreur serveur, s’arrête si la session manque', async () => {
-    const failing: FetchLike = async (url) => (url.includes('card-a') ? json({}, 500) : json({ by_rarity: {} }));
-    expect(await loadOwnedCardPrices(db, { fetchImpl: failing, sleep, now: () => NOW })).toMatchObject({ done: 1, failed: 1 });
-
-    const loggedOut: FetchLike = async () => json({ error: 'Non autorisé' }, 401);
-    await expect(loadOwnedCardPrices(db, { fetchImpl: loggedOut, sleep, now: () => NOW, force: true })).rejects.toBeInstanceOf(
-      NotLoggedInError,
+  it('dédoublonne, ignore les prix à jour et remonte la priorité', async () => {
+    await db.prices.put(price({ card_id: 'fresh' }));
+    const added = await enqueuePrices(
+      db,
+      [{ card_id: 'card-a', rarity: 'C' }, { card_id: 'card-a', rarity: 'C' }, { card_id: 'fresh', rarity: 'C' }],
+      PRIORITY.collection,
+      { now: NOW },
     );
+    expect(added).toBe(1);
+    expect(await db.price_queue.count()).toBe(1);
+
+    expect(await enqueuePrices(db, [{ card_id: 'card-a', rarity: 'C' }], PRIORITY.collection, { now: NOW + 1 })).toBe(0);
+    expect(await enqueuePrices(db, [{ card_id: 'card-a', rarity: 'C' }], PRIORITY.visible, { now: NOW + 2 })).toBe(1);
+    expect(await db.price_queue.get(['card-a', 'C'])).toMatchObject({ priority: PRIORITY.visible, enqueued_at: NOW });
+  });
+
+  it('met en file chaque carte + rareté de la collection', async () => {
+    const copy = { shiny: false, starred: false, added_at: 0, tags: [] };
+    await db.copies.bulkAdd([
+      { ...copy, copy_id: 'a1', card_id: 'card-a', rarity: 'C' },
+      { ...copy, copy_id: 'a2', card_id: 'card-a', rarity: 'C' },
+      { ...copy, copy_id: 'b1', card_id: 'card-b', rarity: 'SR' },
+    ]);
+    expect(await enqueueCollectionPrices(db, { now: NOW })).toBe(2);
+  });
+});
+
+describe('job des prix', () => {
+  let db: WikiMasterDB;
+  let state: WorkerState;
+  let clock: number;
+  let sleeps: number[];
+  let wakes: number[];
+  let urls: string[];
+
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  const makeWorker = (respond: (url: string) => Response) =>
+    new PriceWorker({
+      db,
+      loadState: async () => ({ ...state }),
+      saveState: async (s) => {
+        state = { ...s };
+      },
+      wakeAt: (when) => wakes.push(when),
+      fetchImpl: (async (url) => {
+        urls.push(url);
+        return respond(url);
+      }) as FetchLike,
+      now: () => clock,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        clock += ms;
+      },
+      random: () => 0.5,
+    });
+
+  beforeEach(async () => {
+    db = createDb(`test-${crypto.randomUUID()}`);
+    await db.open();
+    state = { ...INITIAL_WORKER_STATE };
+    clock = NOW;
+    sleeps = [];
+    wakes = [];
+    urls = [];
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it('dépile par priorité, une requête par carte, 4 s entre deux', async () => {
+    await enqueuePrices(db, [{ card_id: 'card-b', rarity: 'SR' }], PRIORITY.collection, { now: NOW });
+    await enqueuePrices(db, [{ card_id: 'card-a', rarity: 'C' }, { card_id: 'card-a', rarity: 'R' }], PRIORITY.visible, { now: NOW + 5 });
+
+    const worker = makeWorker(() => json({ by_rarity: { C: { weekly: [week('2026-11-23')] } } }));
+    await worker.kick();
+
+    expect(urls).toEqual([priceHistoryPath('card-a'), priceHistoryPath('card-b')].map((p) => `https://www.wiki-masters.com${p}`));
+    expect(sleeps).toEqual([4000]);
+    expect(await db.price_queue.count()).toBe(0);
+    expect(await db.prices.get(['card-a', 'C'])).toMatchObject({ count: 2, stats_date: '2026-11-23' });
+    expect(await db.prices.get(['card-a', 'R'])).toMatchObject({ count: 0 });
+    expect(await db.prices.get(['card-b', 'SR'])).toMatchObject({ count: 0 });
+    expect(await db.prices.count()).toBe(3);
+  });
+
+  it('respecte l’espacement d’une exécution précédente', async () => {
+    state.lastRequestAt = NOW - 1000;
+    await enqueuePrices(db, [{ card_id: 'card-a', rarity: 'C' }], 0, { now: NOW });
+    await makeWorker(() => json({ by_rarity: {} })).kick();
+    expect(sleeps).toEqual([3000]);
+  });
+
+  it('se met en pause 2 min sur automation_limit, programme un réveil et reprend la même carte', async () => {
+    await enqueuePrices(db, [{ card_id: 'card-a', rarity: 'C' }], 0, { now: NOW });
+    let calls = 0;
+    const worker = makeWorker(() => (++calls === 1 ? json({ code: 'automation_limit' }, 403) : json({ by_rarity: {} })));
+
+    await worker.kick();
+    expect(state.pausedUntil).toBe(NOW + 120_000);
+    expect(wakes).toEqual([NOW + 120_000]);
+    expect(await db.price_queue.count()).toBe(1);
+    expect((await worker.status()).state).toBe('paused');
+
+    // Réveil trop tôt : rien ne part.
+    await worker.kick();
+    expect(calls).toBe(1);
+
+    clock = NOW + 120_001;
+    await worker.kick();
+    expect(calls).toBe(2);
+    expect(await db.price_queue.count()).toBe(0);
+    expect(await worker.status()).toMatchObject({ state: 'idle', queued: 0 });
+  });
+
+  it('se met en pause sans session, et abandonne une demande après 3 erreurs serveur', async () => {
+    await enqueuePrices(db, [{ card_id: 'card-a', rarity: 'C' }], 0, { now: NOW });
+    await makeWorker(() => json({ error: 'Non autorisé' }, 401)).kick();
+    expect(state.pauseReason).toMatch(/Non connecté/);
+    expect(await db.price_queue.count()).toBe(1);
+
+    state = { ...INITIAL_WORKER_STATE };
+    await makeWorker(() => json({}, 500)).kick();
+    expect(urls.length).toBe(4);
+    expect(await db.price_queue.count()).toBe(0);
   });
 });

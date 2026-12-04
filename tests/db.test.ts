@@ -16,8 +16,8 @@ describe('base WikiMasters', () => {
     await db.delete();
   });
 
-  it('crée les trois tables avec leurs clés et index', () => {
-    expect(db.tables.map((t) => t.name).sort()).toEqual(['cards', 'copies', 'listings', 'prices']);
+  it('crée les tables avec leurs clés et index', () => {
+    expect(db.tables.map((t) => t.name).sort()).toEqual(['cards', 'copies', 'listings', 'price_queue', 'prices']);
 
     const copies = db.table('copies').schema;
     expect(copies.primKey.name).toBe('copy_id');
