@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { browser } from 'wxt/browser';
+  import { collectionResultText } from '@/lib/collection/format';
   import { db } from '@/lib/db';
   import type { EnqueueResponse, LoadFirstPageResponse, Request, WorkerStatus } from '@/lib/messages';
 
@@ -23,11 +24,7 @@
     try {
       const res = await send<LoadFirstPageResponse>({ type: 'collection:load-first-page' });
       if (res.ok) {
-        const { saved, rejected, total } = res.data;
-        let text = `${saved} exemplaire${saved > 1 ? 's' : ''} enregistré${saved > 1 ? 's' : ''} (page 1)`;
-        if (total != null) text += ` sur ${total} au total`;
-        if (rejected) text += `, ${rejected} ignoré${rejected > 1 ? 's' : ''}`;
-        status = { kind: 'ok', text: `${text}.` };
+        status = { kind: 'ok', text: collectionResultText(res.data) };
       } else {
         status = { kind: 'error', text: res.error };
       }

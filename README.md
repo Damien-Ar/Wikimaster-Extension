@@ -41,6 +41,7 @@ Sur `/collection`, un script de contenu ajoute sous le titre de chaque carte un 
 (min, max et nombre de ventes en infobulle), « Invendue », ou ⏳ si la moyenne a plus de deux semaines.
 La carte est retrouvée dans `cards` par son titre : il faut avoir chargé la collection depuis le popup.
 Les prix manquants passent en tête de file ; le badge se met à jour à leur arrivée.
+La même page affiche sous l’en-tête « Collection » la barre d’action de l’ancienne extension ; son bouton « Charger la collection » fait la même chose que celui du popup.
 
 ## Base de données (Dexie, base `wikimaster`)
 

@@ -53,3 +53,51 @@
     transform: rotate(360deg);
   }
 }
+
+/* Barre d'action de la page collection (style repris de l'ancienne extension). */
+.wm-tools-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+
+.wm-tools-bar small {
+  color: #9ca3af;
+  font-size: 11px;
+}
+
+.wm-tool-button {
+  appearance: none;
+  border: 1px solid #bf94ff;
+  border-radius: 10px;
+  background: #bf94ff;
+  color: #211533;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+}
+
+.wm-tool-button:hover:not(:disabled) {
+  background: #ceb0ff;
+  border-color: #ceb0ff;
+}
+
+.wm-tool-button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.wm-tools-status {
+  font-size: 12px;
+  color: #b7ffd7;
+}
+
+.wm-tools-status[data-kind='error'] {
+  color: #fca5a5;
+}

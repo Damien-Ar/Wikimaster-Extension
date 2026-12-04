@@ -1,5 +1,7 @@
 import './style.css';
+import { mount, unmount } from 'svelte';
 import { browser } from 'wxt/browser';
+import Toolbar from './Toolbar.svelte';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
 import type { PricesForCardsResponse, Request } from '@/lib/messages';
 import { badgeView } from '@/lib/prices/display';
@@ -24,6 +26,14 @@ function readRarity(card: Element): Rarity | null {
 function readShownCard(card: Element): ShownCard | null {
   const name = card.querySelector('h3')?.textContent?.trim();
   return name ? { name, rarity: readRarity(card) } : null;
+}
+
+/** Barre d'action placée sous l'en-tête « Collection », comme dans l'ancienne extension. */
+function placeToolbar(host: HTMLElement) {
+  if (host.isConnected) return;
+  const h1 = [...document.querySelectorAll('h1')].find((el) => el.textContent?.trim() === 'Collection');
+  const header = h1?.parentElement;
+  if (header?.parentElement) header.insertAdjacentElement('afterend', host);
 }
 
 function renderBadge(card: Element, result: ShownCardPrice) {
@@ -95,9 +105,30 @@ export default defineContentScript({
       { rootMargin: '320px 0px' },
     );
 
-    const seen = new WeakMap<Element, string>();
+    let seen = new WeakMap<Element, string>();
+
+    // Une seule barre ; si le site redessine l'en-tête, on replace le même élément (son état est gardé).
+    const toolbarHost = document.createElement('div');
+    toolbarHost.id = 'wm-tools-bar';
+    toolbarHost.className = 'wm-tools-bar';
+    const toolbar = mount(Toolbar, {
+      target: toolbarHost,
+      props: {
+        version: browser.runtime.getManifest().version,
+        // Les cartes qui viennent d'entrer dans la base ont maintenant un prix : on redemande tout.
+        onLoaded: () => {
+          seen = new WeakMap();
+          scan();
+        },
+      },
+    });
+
     function scan() {
-      if (!isCollectionPage()) return;
+      if (!isCollectionPage()) {
+        toolbarHost.remove();
+        return;
+      }
+      placeToolbar(toolbarHost);
       for (const card of document.querySelectorAll(CARD_SELECTOR)) {
         const name = card.querySelector('h3')?.textContent?.trim();
         if (!name || seen.get(card) === name) continue;
@@ -121,6 +152,8 @@ export default defineContentScript({
       mutations.disconnect();
       visibility.disconnect();
       clearInterval(poll);
+      void unmount(toolbar);
+      toolbarHost.remove();
       document.querySelectorAll(`.${BADGE_CLASS}`).forEach((b) => b.remove());
     });
   },
