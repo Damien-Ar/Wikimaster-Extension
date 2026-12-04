@@ -54,50 +54,73 @@
   }
 }
 
-/* Barre d'action de la page collection (style repris de l'ancienne extension). */
-.wm-tools-bar {
+/* Barre d'action de la page collection : règles reprises de ui.css de l'ancienne extension. */
+.wm-workspace-toolbar {
+  --wm-surface: #15191f;
+  --wm-raised: #1c2129;
+  --wm-border: #343b47;
+  --wm-text: #edf0f5;
+  --wm-muted: #a0a9b8;
+  --wm-accent: #c7a8ff;
+  color: var(--wm-text);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  margin: 10px 0 14px;
+  padding: 12px;
+  margin: 18px 0;
+  border: 1px solid var(--wm-border);
+  border-radius: 14px;
+  background: var(--wm-surface);
+  position: relative;
 }
-
-.wm-tools-bar small {
-  color: #9ca3af;
+.wm-toolbar-version {
   font-size: 11px;
+  color: var(--wm-muted);
+  margin-right: 8px;
+  white-space: nowrap;
 }
-
-.wm-tool-button {
+.wm-workspace-toolbar .wm-tool-button {
   appearance: none;
-  border: 1px solid #bf94ff;
-  border-radius: 10px;
-  background: #bf94ff;
-  color: #211533;
+  cursor: pointer;
+  min-height: 36px;
   padding: 8px 12px;
+  border: 1px solid var(--wm-border);
+  border-radius: 9px;
+  background: var(--wm-raised);
+  color: var(--wm-text);
   font: inherit;
   font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+  font-weight: 600;
+  line-height: 1.35;
+  box-shadow: none;
 }
-
-.wm-tool-button:hover:not(:disabled) {
-  background: #ceb0ff;
-  border-color: #ceb0ff;
+.wm-workspace-toolbar .wm-tool-button:hover:not(:disabled) {
+  border-color: var(--wm-accent);
+  background: #292d38;
+  color: #fff;
 }
-
-.wm-tool-button:disabled {
+.wm-workspace-toolbar .wm-tool-button:disabled {
+  opacity: 0.45;
   cursor: default;
-  opacity: 0.65;
 }
-
+.wm-workspace-toolbar button:focus-visible {
+  outline: 2px solid var(--wm-accent);
+  outline-offset: 3px;
+}
 .wm-tools-status {
   font-size: 12px;
-  color: #b7ffd7;
+  color: var(--wm-muted);
 }
-
 .wm-tools-status[data-kind='error'] {
-  color: #fca5a5;
+  color: #ffb8c2;
+}
+@media (max-width: 640px) {
+  .wm-workspace-toolbar {
+    padding: 10px;
+    gap: 6px;
+  }
 }

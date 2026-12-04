@@ -110,7 +110,7 @@ export default defineContentScript({
     // Une seule barre ; si le site redessine l'en-tête, on replace le même élément (son état est gardé).
     const toolbarHost = document.createElement('div');
     toolbarHost.id = 'wm-tools-bar';
-    toolbarHost.className = 'wm-tools-bar';
+    toolbarHost.className = 'wm-tools-bar wm-workspace-toolbar';
     const toolbar = mount(Toolbar, {
       target: toolbarHost,
       props: {

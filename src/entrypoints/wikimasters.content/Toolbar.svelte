@@ -24,7 +24,7 @@
   }
 </script>
 
-<small title="Extension WikiMasters">WikiMasters v{version}</small>
+<small class="wm-toolbar-version" title="Extension WikiMasters">WikiMasters v{version}</small>
 <button
   type="button"
   class="wm-tool-button"
