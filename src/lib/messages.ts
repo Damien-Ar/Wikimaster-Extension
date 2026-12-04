@@ -1,6 +1,7 @@
 import type { LoadResult } from './collection/load';
 import type { CollectionLoadOptions, CollectionLoadProgress, CollectionLoadResult } from './collection/loadAll';
 import type { Rarity } from './db/schemas';
+import type { recordListing } from './market/sale';
 import type { ShownCard, ShownCardPrice } from './prices/lookup';
 import type { PriceRequest } from './prices/queue';
 import type { WorkerStatus } from './prices/worker';
@@ -19,7 +20,13 @@ export type Request =
   /** Prix des cartes affichées sur le site ; met en file ceux à charger. Réponse : PricesForCardsResponse. */
   | { type: 'prices:for-cards'; cards: ShownCard[] }
   /** Réponse : WorkerStatus. */
-  | { type: 'prices:status' };
+  | { type: 'prices:status' }
+  /** Données de la vente rapide ; met en file les prix à charger. Réponse : Response<SaleData>. */
+  | { type: 'sale:data' }
+  /** Une mise en vente a réussi. Réponse : Response<null>. */
+  | { type: 'sale:listed'; sale: Parameters<typeof recordListing>[1] }
+  /** Le site dit que la carte n'est plus possédée. Réponse : Response<null>. */
+  | { type: 'sale:not-owned'; card_id: string };
 
 export type Response<T> = { ok: true; data: T } | { ok: false; error: string };
 

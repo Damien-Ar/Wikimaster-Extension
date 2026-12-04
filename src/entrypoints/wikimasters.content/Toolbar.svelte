@@ -2,7 +2,7 @@
   import { loadSummary, progressLabel } from '@/lib/collection/format';
   import { collection } from './collectionJob.svelte';
 
-  let { version, onOpen }: { version: string; onOpen: () => void } = $props();
+  let { version, onOpen, onOpenSale }: { version: string; onOpen: () => void; onOpenSale: () => void } = $props();
 
   const job = $derived(collection.status?.job ?? { state: 'idle' as const });
 </script>
@@ -16,6 +16,14 @@
   onclick={onOpen}
 >
   {job.state === 'running' ? progressLabel(job.progress, collection.now) : 'Charger la collection'}
+</button>
+<button
+  type="button"
+  class="wm-tool-button"
+  title="Affiche toute la collection triée par prix moyen décroissant, avec mise en vente rapide"
+  onclick={onOpenSale}
+>
+  Plus chères
 </button>
 {#if job.state === 'running' && job.progress.newCopies}
   <span class="wm-tools-status" data-kind="ok">{job.progress.newCopies > 1 ? `${job.progress.newCopies} nouveaux exemplaires` : '1 nouvel exemplaire'}</span>

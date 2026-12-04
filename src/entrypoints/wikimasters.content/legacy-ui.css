@@ -1,0 +1,93 @@
+/* Fenêtres de l'extension : règles copiées telles quelles de ui.css de l'ancienne extension.
+   Les deux fichiers sont importés dans l'ordre du legacy (styles.css puis ui.css) pour garder la même cascade. */
+
+/* Fenêtres */
+.wm-modal {
+  --wm-surface: #15191f;
+  --wm-raised: #1c2129;
+  --wm-border: #343b47;
+  --wm-text: #edf0f5;
+  --wm-muted: #a0a9b8;
+  --wm-accent: #c7a8ff;
+  color: var(--wm-text);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.wm-modal .wm-tool-button {
+  min-height: 36px; padding: 8px 12px; border: 1px solid var(--wm-border);
+  border-radius: 9px; background: var(--wm-raised); color: var(--wm-text);
+  font: inherit; font-size: 13px; font-weight: 600; line-height: 1.35; box-shadow: none;
+}
+.wm-modal .wm-tool-button:hover:not(:disabled) {
+  border-color: var(--wm-accent); background: #292d38; color: #fff;
+}
+.wm-modal .wm-primary-button {
+  background: var(--wm-accent); color: #20152f; border-color: var(--wm-accent);
+}
+.wm-modal .wm-primary-button:hover:not(:disabled) { background: #dbc6ff; color: #20152f; }
+.wm-modal button:disabled { opacity: .45; cursor: default; }
+.wm-modal button:focus-visible { outline: 2px solid var(--wm-accent); outline-offset: 3px; }
+.wm-modal-overlay { padding: 16px; background: #070a10c9; overscroll-behavior: contain; }
+.wm-modal {
+  background: var(--wm-surface); color: var(--wm-text); border: 1px solid var(--wm-border);
+  border-radius: 18px; max-height: calc(100dvh - 32px); box-sizing: border-box;
+  box-shadow: 0 30px 100px #0009; overscroll-behavior: contain;
+}
+.wm-modal h2 { font-size: 22px; line-height: 1.25; font-weight: 750; letter-spacing: -.025em; }
+.wm-modal h3 { font-size: 15px; line-height: 1.35; font-weight: 650; margin: 0; }
+.wm-modal p { color: var(--wm-muted); font-size: 13px; line-height: 1.6; }
+.wm-modal input[type=checkbox], .wm-modal input[type=radio] { accent-color: var(--wm-accent); }
+.wm-confirm-modal { overflow: auto; padding: 24px; }
+.wm-modal-actions { flex-wrap: wrap; gap: 10px; }
+.wm-rarity-grid { gap: 10px; }
+.wm-rarity-option { border-color: var(--wm-border); background: #11151b; border-radius: 10px; }
+.wm-rarity-option.is-selected { background: #282335; border-color: #9270c0; }
+.wm-rarity-last { font-size: 11px; color: var(--wm-muted); }
+.wm-modal .wm-activity-status { margin: 12px 0 20px; padding: 10px 12px; background: #ffffff04; border-radius: 9px; font-size: 12px; min-height: 38px; box-sizing: border-box; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .wm-modal h2 { font-size: 20px; } }
+@media (max-width: 420px) { .wm-modal-overlay { padding: 8px; } .wm-modal { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); } }
+@media (prefers-reduced-motion: reduce) { .wm-modal * { transition: none !important; } }
+.wm-modal .wm-activity-error { color: #ffafb9; overflow-wrap: anywhere; }
+
+/* ui.css : champs de saisie des fenêtres (utilisés par la vente rapide). */
+.wm-modal input:not([type=checkbox]):not([type=radio]), .wm-modal select, .wm-modal textarea {
+  box-sizing: border-box; min-height: 38px; padding: 8px 10px;
+  border: 1px solid var(--wm-border); border-radius: 9px; color: var(--wm-text);
+  background: #11151b; font: inherit; font-size: 13px; max-width: 100%;
+}
+.wm-modal input:focus-visible, .wm-modal select:focus-visible, .wm-modal textarea:focus-visible {
+  outline: 2px solid var(--wm-accent); outline-offset: 1px;
+}
+
+/* Vente rapide */
+.wm-ranking-modal { width: min(900px, calc(100vw - 32px)); }
+.wm-ranking-header { padding: 22px; gap: 20px; background: var(--wm-surface); }
+.wm-ranking-close, .wm-modal .wm-dialog-close {
+  min-width: 36px; min-height: 36px; padding: 0; border: 1px solid var(--wm-border);
+  border-radius: 9px; background: transparent; color: var(--wm-muted); font-size: 24px;
+  flex: 0 0 36px; cursor: pointer;
+}
+.wm-ranking-close:hover { background: var(--wm-raised); color: var(--wm-text); }
+.wm-ranking-sale-controls, .wm-ranking-filters { padding: 14px 22px; gap: 12px; }
+.wm-ranking-sale-field > span { font-size: 12px; color: var(--wm-muted); }
+.wm-ranking-sale-hint { font-size: 11px; }
+.wm-ranking-list { padding: 8px 14px 16px; }
+.wm-ranking-row { min-height: 82px; grid-template-columns: 28px 52px minmax(0, 1fr) auto auto; gap: 14px; padding: 12px 8px; }
+.wm-ranking-thumb { width: 52px; height: 62px; border: 1px solid #ffffff0d; }
+.wm-ranking-thumb img { object-fit: contain; }
+.wm-ranking-title { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; font-size: 14px; }
+.wm-ranking-meta { font-size: 12px; margin-top: 6px; }
+.wm-ranking-price { font-size: 16px; }
+.wm-ranking-row:hover { background: #ffffff03; border-radius: 9px; }
+@media (max-width: 700px) {
+  .wm-ranking-row { grid-template-columns: 24px 44px minmax(0, 1fr) auto; gap: 10px; }
+  .wm-ranking-sell-button { grid-column: 3 / -1; justify-self: start; }
+  .wm-ranking-thumb { width: 44px; height: 54px; }
+}
+
+/* Boutons danger des fenêtres */
+.wm-modal .wm-danger-button, .wm-modal .wm-discard-danger {
+  background: #3a2027; color: #ffb8c2; border-color: #975663;
+}
+.wm-modal .wm-danger-button:hover:not(:disabled), .wm-modal .wm-discard-danger:hover:not(:disabled) { background: #522731; color: #ffe0e4; border-color: #e492a1; }

@@ -47,6 +47,14 @@ Le service worker lit alors les pages (`sort=added`, un `rarity=` par rareté, a
 pause de 2 min sur limite du site. Sans relecture complète, il s’arrête aux exemplaires déjà connus si le compte tombe juste ;
 une lecture complète retire les exemplaires disparus (vendus, échangés). Les prix des cartes lues passent en file au fil des pages.
 
+## Vente rapide (« Plus chères »)
+
+Le bouton « Plus chères » de la barre ouvre la fenêtre « Cartes les plus chères » de l’ancienne extension : cartes possédées
+triées par prix moyen, filtres favoris / étiquettes, prix et durée communs (1 h par défaut) et un bouton « Mettre en vente » par carte.
+La mise en vente part de la page du site (`POST /api/marketplace`) : exemplaire non favori d’abord, confirmation si seul un favori
+est disponible, nouvel essai avec un autre exemplaire si l’identifiant est périmé. L’exemplaire vendu quitte `copies` et la vente
+entre dans `listings`. Les prix manquants passent en file à l’ouverture.
+
 ## Base de données (Dexie, base `wikimaster`)
 
 | Table      | Clé primaire        | Index                                              |

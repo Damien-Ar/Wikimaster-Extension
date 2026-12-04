@@ -1,0 +1,148 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createDb, type WikiMasterDB } from '../src/lib/db';
+import { createListing, type ListingRequest } from '../src/lib/market/listing';
+import { buildSaleData, forgetCard, recordListing } from '../src/lib/market/sale';
+
+const NOW = Date.parse('2026-12-04T20:00:00Z');
+const copy = (copy_id: string, card_id: string, over: Partial<{ starred: boolean; tags: string[] }> = {}) => ({
+  copy_id, card_id, rarity: 'R' as const, shiny: false, starred: false, added_at: 0, tags: [] as string[], ...over,
+});
+const card = (card_id: string, name: string) => ({
+  card_id, name, rarity: 'R' as const, image_url: `https://img/${card_id}.jpg`, hide_image: false,
+  wikipedia_url: null, category: null, atk: null, def: null, updated_at: 0,
+});
+const price = (card_id: string, avg: number | null) => ({
+  card_id, rarity: 'R' as const, count: avg === null ? 0 : 3, avg, min: avg, max: avg,
+  stats_date: avg === null ? null : '2026-11-23', loaded_at: NOW,
+});
+
+describe('données de la vente rapide', () => {
+  let db: WikiMasterDB;
+
+  beforeEach(async () => {
+    db = createDb(`test-${crypto.randomUUID()}`);
+    await db.open();
+    await db.tags.put({ tag_id: 't1', name: 'Échange', color: '#f00', updated_at: 0 });
+    await db.cards.bulkPut([card('a', 'Alpha'), card('b', 'Bravo'), card('c', 'Charlie'), card('d', 'Delta')]);
+    await db.copies.bulkPut([
+      copy('a1', 'a', { starred: true }),
+      copy('a2', 'a', { tags: ['t1'] }),
+      copy('b1', 'b'),
+      copy('c1', 'c'),
+      copy('d1', 'd'),
+    ]);
+    await db.prices.bulkPut([price('a', 100), price('b', 500), price('c', null)]);
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it('regroupe par carte, trie par prix décroissant et met les prix manquants en file', async () => {
+    const data = await buildSaleData(db, NOW);
+    expect(data.rows.map((r) => [r.card_id, r.average, r.priced])).toEqual([
+      ['b', 500, true],
+      ['a', 100, true],
+      ['c', null, true],
+      ['d', null, false],
+    ]);
+    const alpha = data.rows[1]!;
+    expect(alpha).toMatchObject({ count: 2, starred: true, image_url: 'https://img/a.jpg' });
+    // Non favori d'abord.
+    expect(alpha.copies.map((c) => c.copy_id)).toEqual(['a2', 'a1']);
+    expect(alpha.tags.map((t) => t.name)).toEqual(['Échange']);
+    expect(data.tags).toEqual([{ tag_id: 't1', name: 'Échange', color: '#f00', updated_at: 0, cardCount: 1 }]);
+    expect(data.pricesQueued).toBe(1);
+    expect(await db.price_queue.get(['d', 'R'])).toBeDefined();
+  });
+
+  it('retire l’exemplaire vendu et enregistre la vente', async () => {
+    await recordListing(db, { card_id: 'a', rarity: 'R', copy_id: 'a2', amount: 150, listing_id: 'L1', stale: ['a1'] }, NOW);
+    expect(await db.copies.where('card_id').equals('a').count()).toBe(0);
+    expect(await db.listings.get('L1')).toMatchObject({ card_id: 'a', price: 150, status: 'active', listed_at: NOW });
+    await forgetCard(db, 'b');
+    expect(await db.copies.get('b1')).toBeUndefined();
+  });
+});
+
+describe('mise en vente', () => {
+  type Call = { url: string; method: string; body?: unknown };
+  /** Faux site : ventes en cours, recherche de collection, et POST /api/marketplace. */
+  function site(opts: {
+    mine?: string[];
+    search?: { id: string; card_id: string; starred?: boolean }[];
+    post?: (body: { card_id: string }) => Response;
+  }) {
+    const calls: Call[] = [];
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ url: url.replace('https://www.wiki-masters.com', ''), method, body });
+      if (url.endsWith('/api/marketplace/mine')) {
+        return new Response(JSON.stringify({ selling: (opts.mine ?? []).map((id) => ({ user_card_id: id })) }));
+      }
+      if (url.includes('/api/my-collection')) {
+        const rows = opts.search ?? [];
+        return new Response(JSON.stringify({ collection: rows, total: rows.length }));
+      }
+      if (method === 'POST') return opts.post?.(body) ?? new Response(JSON.stringify({ auction: { id: 'L9' } }));
+      return new Response('{}', { status: 404 });
+    };
+    return { calls, fetchImpl };
+  }
+  const request = (over: Partial<ListingRequest> = {}): ListingRequest => ({
+    card_id: 'a', name: 'Alpha', copies: [{ copy_id: 'a2', starred: false }, { copy_id: 'a1', starred: true }],
+    amount: 150, durationMinutes: 60, ...over,
+  });
+
+  it('met en vente l’exemplaire connu non favori, avec le prix et la durée', async () => {
+    const s = site({});
+    const outcome = await createListing(request(), { fetchImpl: s.fetchImpl });
+    expect(outcome).toEqual({ kind: 'listed', copy_id: 'a2', listing_id: 'L9', stale: [] });
+    expect(s.calls.at(-1)).toEqual({ url: '/api/marketplace', method: 'POST', body: { card_id: 'a2', base_amount: 150, duration_minutes: 60 } });
+  });
+
+  it('demande confirmation quand le seul exemplaire disponible est en favori, sans rien envoyer', async () => {
+    const s = site({ mine: ['a2'] });
+    const outcome = await createListing(request(), { fetchImpl: s.fetchImpl });
+    expect(outcome).toEqual({ kind: 'needs-starred', copy_id: 'a1', stale: ['a2'] });
+    expect(s.calls.some((c) => c.method === 'POST')).toBe(false);
+
+    const confirmed = await createListing(request({ allowStarred: true, copy_id: 'a1' }), { fetchImpl: s.fetchImpl });
+    expect(confirmed).toMatchObject({ kind: 'listed', copy_id: 'a1' });
+  });
+
+  it('cherche un autre exemplaire sur le site quand l’identifiant est périmé, et réessaie une fois', async () => {
+    const s = site({
+      search: [{ id: 'a3', card_id: 'a' }],
+      post: (body) =>
+        body.card_id === 'a2'
+          ? new Response(JSON.stringify({ error: 'Vous ne possédez pas cette carte' }), { status: 400 })
+          : new Response(JSON.stringify({ id: 'L3' })),
+    });
+    const outcome = await createListing(request({ copies: [{ copy_id: 'a2', starred: false }] }), { fetchImpl: s.fetchImpl });
+    expect(outcome).toEqual({ kind: 'listed', copy_id: 'a3', listing_id: 'L3', stale: ['a2'] });
+    expect(s.calls.filter((c) => c.method === 'POST')).toHaveLength(2);
+  });
+
+  it('signale une carte plus possédée ou déjà en vente', async () => {
+    const gone = site({ search: [] });
+    expect((await createListing(request({ copies: [] }), { fetchImpl: gone.fetchImpl })).kind).toBe('not-owned');
+
+    const listed = site({ mine: ['a3'], search: [{ id: 'a3', card_id: 'a' }] });
+    expect((await createListing(request({ copies: [] }), { fetchImpl: listed.fetchImpl })).kind).toBe('already-listed');
+  });
+
+  it('refuse un prix ou une durée invalide sans appeler le site', async () => {
+    const s = site({});
+    expect((await createListing(request({ amount: 0 }), { fetchImpl: s.fetchImpl })).kind).toBe('error');
+    expect(s.calls).toHaveLength(0);
+  });
+
+  it('remonte l’erreur du site', async () => {
+    const s = site({ post: () => new Response(JSON.stringify({ error: 'Solde insuffisant' }), { status: 400 }) });
+    expect(await createListing(request(), { fetchImpl: s.fetchImpl })).toEqual({
+      kind: 'error', message: 'Solde insuffisant', ownershipError: false, stale: [],
+    });
+  });
+});

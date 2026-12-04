@@ -1,8 +1,10 @@
 import './style.css';
-import './modal.css';
+import './legacy-styles.css';
+import './legacy-ui.css';
 import { mount, unmount } from 'svelte';
 import { browser } from 'wxt/browser';
 import CollectionModal from './CollectionModal.svelte';
+import SaleModal from './SaleModal.svelte';
 import { onCollectionLoaded, refreshCollection, stopCollectionPolling } from './collectionJob.svelte';
 import Toolbar from './Toolbar.svelte';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
@@ -121,15 +123,19 @@ export default defineContentScript({
       modal = null;
       modalHost.remove();
     }
-    function openModal() {
+    function openModal(component: typeof CollectionModal | typeof SaleModal) {
       if (modal) return;
       document.body.append(modalHost);
-      modal = mount(CollectionModal, { target: modalHost, props: { onClose: closeModal } });
+      modal = mount(component, { target: modalHost, props: { onClose: closeModal } });
     }
 
     const toolbar = mount(Toolbar, {
       target: toolbarHost,
-      props: { version: browser.runtime.getManifest().version, onOpen: openModal },
+      props: {
+        version: browser.runtime.getManifest().version,
+        onOpen: () => openModal(CollectionModal),
+        onOpenSale: () => openModal(SaleModal),
+      },
     });
     // Un chargement déjà en cours (lancé avant un rechargement de page) reste suivi.
     void refreshCollection().catch(() => {});
