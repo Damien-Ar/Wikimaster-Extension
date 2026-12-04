@@ -1,0 +1,30 @@
+{
+  "name": "wikimaster-extension",
+  "description": "Outils pour WikiMasters : collection, prix et marché.",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "dexie": "^4.4.7",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tsconfig/svelte": "^5.0.9",
+    "@wxt-dev/module-svelte": "^2.0.5",
+    "fake-indexeddb": "^6.2.9",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  }
+}
