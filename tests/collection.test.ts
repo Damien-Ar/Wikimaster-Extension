@@ -1,0 +1,120 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { NotLoggedInError, RateLimitedError, type FetchLike } from '../src/lib/api/client';
+import { collectionPagePath, parseCollectionPage } from '../src/lib/collection/api';
+import { loadFirstCollectionPage } from '../src/lib/collection/load';
+import { createDb, type WikiMasterDB } from '../src/lib/db';
+
+const CARD = '0b8f3a52-6c1d-4f4e-9a57-2f0c1e7d9b10';
+
+const entry = (n: number, overrides: Record<string, unknown> = {}) => ({
+  id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+  card_id: CARD,
+  starred: false,
+  is_shiny: false,
+  count: 1,
+  created_at: '2026-11-30T10:00:00.000Z',
+  tags: [{ id: 't1', name: 'Échange', color: '#f00' }],
+  card: {
+    id: CARD,
+    wikipedia_title: 'Tour Eiffel',
+    rarity: 'SR',
+    image_url: 'https://upload.wikimedia.org/eiffel.jpg',
+    wikipedia_url: 'https://fr.wikipedia.org/wiki/Tour_Eiffel',
+  },
+  ...overrides,
+});
+
+const jsonResponse = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+
+describe('réponse de /api/my-collection', () => {
+  it('construit le chemin de la première page', () => {
+    expect(collectionPagePath(0)).toBe('/api/my-collection?sort=added&page=0&stats=0');
+  });
+
+  it('convertit les entrées en lignes copies', () => {
+    const { copies, rejected, total } = parseCollectionPage({ collection: [entry(1, { is_shiny: true })], total: 120 });
+    expect(rejected).toEqual([]);
+    expect(total).toBe(120);
+    expect(copies).toEqual([
+      {
+        copy_id: '00000000-0000-4000-8000-000000000001',
+        card_id: CARD,
+        rarity: 'SR',
+        shiny: true,
+        added_at: Date.parse('2026-11-30T10:00:00.000Z'),
+        tags: ['Échange'],
+        name: 'Tour Eiffel',
+        image_url: 'https://upload.wikimedia.org/eiffel.jpg',
+      },
+    ]);
+  });
+
+  it('accepte les étiquettes imbriquées et une image absente', () => {
+    const raw = entry(2, { tags: [{ tag: { name: 'Favori' } }], card: { ...entry(2).card, image_url: null } });
+    const [copy] = parseCollectionPage({ collection: [raw] }).copies;
+    expect(copy?.tags).toEqual(['Favori']);
+    expect(copy?.image_url).toBe('');
+  });
+
+  it('ignore une entrée invalide sans perdre les autres', () => {
+    const bad = entry(3, { card: { ...entry(3).card, rarity: 'XX' } });
+    const { copies, rejected } = parseCollectionPage({ collection: [entry(1), bad] });
+    expect(copies).toHaveLength(1);
+    expect(rejected.map((r) => r.index)).toEqual([1]);
+  });
+
+  it('rejette une réponse sans tableau collection', () => {
+    expect(() => parseCollectionPage({ error: 'oups' })).toThrow();
+  });
+});
+
+describe('chargement de la première page', () => {
+  let db: WikiMasterDB;
+
+  beforeEach(async () => {
+    db = createDb(`test-${crypto.randomUUID()}`);
+    await db.open();
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it('appelle le site avec les cookies et écrit les exemplaires', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const fetchImpl: FetchLike = async (url, init) => {
+      calls.push({ url, init });
+      return jsonResponse({ collection: [entry(1), entry(2)], total: 2 });
+    };
+
+    const result = await loadFirstCollectionPage(db, fetchImpl);
+
+    expect(calls[0]?.url).toBe('https://www.wiki-masters.com/api/my-collection?sort=added&page=0&stats=0');
+    expect(calls[0]?.init?.credentials).toBe('include');
+    expect(result).toEqual({ saved: 2, rejected: 0, total: 2 });
+    expect(await db.copies.where({ card_id: CARD, rarity: 'SR' }).count()).toBe(2);
+
+    // Relancer ne crée pas de doublons : copy_id est la clé.
+    await loadFirstCollectionPage(db, fetchImpl);
+    expect(await db.copies.count()).toBe(2);
+  });
+
+  it('signale une session absente', async () => {
+    const fetchImpl: FetchLike = async () => jsonResponse({ error: 'Non autorisé' }, 401);
+    await expect(loadFirstCollectionPage(db, fetchImpl)).rejects.toBeInstanceOf(NotLoggedInError);
+  });
+
+  it('signale la limite du site (403 automation_limit) avec 2 min d’attente par défaut', async () => {
+    const fetchImpl: FetchLike = async () => jsonResponse({ code: 'automation_limit' }, 403);
+    const err = await loadFirstCollectionPage(db, fetchImpl).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RateLimitedError);
+    expect((err as RateLimitedError).retryAfterMs).toBe(120_000);
+  });
+
+  it('utilise Retry-After sur un 429', async () => {
+    const fetchImpl: FetchLike = async () => jsonResponse({}, 429, { 'retry-after': '30' });
+    const err = await loadFirstCollectionPage(db, fetchImpl).catch((e: unknown) => e);
+    expect((err as RateLimitedError).retryAfterMs).toBe(30_000);
+  });
+});

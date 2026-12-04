@@ -1,0 +1,24 @@
+import type { FetchLike } from '../api/client';
+import type { WikiMasterDB } from '../db/db';
+import { fetchCollectionPage } from './api';
+
+export type LoadResult = {
+  /** Exemplaires écrits dans la base (ajoutés ou mis à jour). */
+  saved: number;
+  rejected: number;
+  /** Total d'exemplaires annoncé par le site, s'il est fourni. */
+  total: number | null;
+};
+
+/**
+ * Charge la première page de la collection (tri par date d'ajout) et l'écrit dans copies.
+ * Étape de test : le parcours complet, avec 1 à 2 s entre les pages, viendra ensuite.
+ */
+export async function loadFirstCollectionPage(db: WikiMasterDB, fetchImpl?: FetchLike): Promise<LoadResult> {
+  const page = await fetchCollectionPage(0, { sort: 'added', fetchImpl });
+  if (page.rejected.length) {
+    console.warn('[WikiMasters] entrées de collection ignorées', page.rejected);
+  }
+  await db.copies.bulkPut(page.copies);
+  return { saved: page.copies.length, rejected: page.rejected.length, total: page.total };
+}

@@ -1,0 +1,84 @@
+import { z } from 'zod';
+import { getJson, type FetchLike } from '../api/client';
+import { raritySchema, type Copy } from '../db/schemas';
+
+/**
+ * Réponse de GET /api/my-collection?sort=…&page=…&stats=0 (pages numérotées à partir de 0).
+ * Seuls les champs utilisés sont décrits ; les autres sont ignorés.
+ */
+const tagSchema = z.union([
+  z.object({ name: z.string() }),
+  z.object({ tag: z.object({ name: z.string() }) }).transform((t) => t.tag),
+  z.string().transform((name) => ({ name })),
+]);
+
+export const collectionEntrySchema = z.object({
+  /** Identifiant de l'exemplaire possédé. */
+  id: z.string().min(1),
+  card_id: z.string().min(1).optional(),
+  is_shiny: z.boolean().optional().default(false),
+  created_at: z.string(),
+  tags: z.array(tagSchema).nullish(),
+  card: z.object({
+    id: z.string().min(1),
+    wikipedia_title: z.string(),
+    rarity: raritySchema,
+    image_url: z.string().nullish(),
+  }),
+});
+export type CollectionEntry = z.infer<typeof collectionEntrySchema>;
+
+export const collectionPageSchema = z.object({
+  /** Entrées brutes ; chacune est validée à part pour qu'une ligne inattendue ne bloque pas la page. */
+  collection: z.array(z.unknown()),
+  total: z.number().int().nonnegative().optional(),
+});
+
+export type CollectionSort = 'added' | 'rarity';
+
+export function collectionPagePath(page: number, sort: CollectionSort = 'added'): string {
+  return `/api/my-collection?sort=${sort}&page=${page}&stats=0`;
+}
+
+/** Convertit une entrée de l'API en ligne de la table copies. */
+export function entryToCopy(entry: CollectionEntry): Copy {
+  const addedAt = Date.parse(entry.created_at);
+  return {
+    copy_id: entry.id,
+    card_id: entry.card_id ?? entry.card.id,
+    rarity: entry.card.rarity,
+    shiny: entry.is_shiny,
+    added_at: Number.isFinite(addedAt) ? addedAt : 0,
+    tags: [...new Set((entry.tags ?? []).map((t) => t.name.trim()).filter(Boolean))],
+    name: entry.card.wikipedia_title,
+    image_url: entry.card.image_url ?? '',
+  };
+}
+
+export type ParsedCollectionPage = {
+  copies: Copy[];
+  /** Entrées ignorées car leur forme ne correspond pas au schéma. */
+  rejected: { index: number; issues: string }[];
+  total: number | null;
+};
+
+export function parseCollectionPage(json: unknown): ParsedCollectionPage {
+  const page = collectionPageSchema.parse(json);
+  const copies: Copy[] = [];
+  const rejected: ParsedCollectionPage['rejected'] = [];
+
+  page.collection.forEach((raw, index) => {
+    const result = collectionEntrySchema.safeParse(raw);
+    if (result.success) copies.push(entryToCopy(result.data));
+    else rejected.push({ index, issues: z.prettifyError(result.error) });
+  });
+
+  return { copies, rejected, total: page.total ?? null };
+}
+
+export async function fetchCollectionPage(
+  page: number,
+  { sort = 'added', fetchImpl }: { sort?: CollectionSort; fetchImpl?: FetchLike } = {},
+): Promise<ParsedCollectionPage> {
+  return parseCollectionPage(await getJson(collectionPagePath(page, sort), fetchImpl));
+}
