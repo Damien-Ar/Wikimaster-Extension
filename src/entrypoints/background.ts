@@ -3,6 +3,7 @@ import { loadFirstCollectionPage } from '@/lib/collection/load';
 import { db } from '@/lib/db';
 import { loadCollection } from '@/lib/collection/loadAll';
 import { applyPackOpening } from '@/lib/collection/packs';
+import { applyTagChanges } from '@/lib/collection/tags';
 import type { CollectionLoadOptions } from '@/lib/collection/loadAll';
 import type { Rarity } from '@/lib/db/schemas';
 import type { CollectionJob, CollectionStatus, EnqueueResponse, LoadFirstPageResponse, Request } from '@/lib/messages';
@@ -163,6 +164,8 @@ export default defineBackground(() => {
           sendResponse,
           'ajout du paquet impossible',
         );
+      case 'tags:changed':
+        return reply(applyTagChanges(db, message.changes), sendResponse, 'mise à jour des étiquettes impossible');
       case 'sale:not-owned':
         return reply(forgetCard(db, message.card_id).then(() => null), sendResponse, 'mise à jour de la collection impossible');
       case 'prices:status':

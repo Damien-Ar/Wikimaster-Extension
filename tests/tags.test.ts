@@ -1,0 +1,98 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { applyTagChanges } from '../src/lib/collection/tags';
+import { createDb, type WikiMasterDB } from '../src/lib/db';
+import { isTagRequest, isTagsChangedMessage, PAGE_MESSAGE_SOURCE, parseTagChanges, SUPABASE_ORIGIN } from '../src/lib/market/siteListing';
+
+const LINKS = `${SUPABASE_ORIGIN}/rest/v1/user_card_tags`;
+const TAGS = `${SUPABASE_ORIGIN}/rest/v1/tags`;
+const NOW = Date.parse('2026-12-04T21:10:00Z');
+
+describe('appels Supabase sur les étiquettes', () => {
+  it('ne retient que les écritures sur user_card_tags et tags', () => {
+    expect(isTagRequest('POST', LINKS)).toBe(true);
+    expect(isTagRequest('DELETE', `${LINKS}?user_card_id=eq.c1&tag_id=eq.t1`)).toBe(true);
+    expect(isTagRequest('GET', `${LINKS}?select=*`)).toBe(false);
+    expect(isTagRequest('POST', `${SUPABASE_ORIGIN}/rest/v1/cards`)).toBe(false);
+    expect(isTagRequest('POST', 'https://ailleurs.supabase.co/rest/v1/user_card_tags')).toBe(false);
+  });
+
+  it('lit un ajout (trame de Damien), en texte ou en tableau', () => {
+    const body = '{"user_card_id":"1ad20e5e-447c-4517-9903-4262ba07f71c","tag_id":"ee4358cb-92d8-4c27-92ab-ad27a8c2bf86"}';
+    expect(parseTagChanges('POST', LINKS, body, null)?.add).toEqual([
+      { user_card_id: '1ad20e5e-447c-4517-9903-4262ba07f71c', tag_id: 'ee4358cb-92d8-4c27-92ab-ad27a8c2bf86' },
+    ]);
+    expect(parseTagChanges('POST', LINKS, [{ user_card_id: 'a', tag_id: 't' }, { user_card_id: 'b', tag_id: 't' }], null)?.add).toHaveLength(2);
+    expect(parseTagChanges('POST', LINKS, '{"autre":1}', null)).toBeNull();
+  });
+
+  it('lit un retrait par filtres PostgREST', () => {
+    expect(parseTagChanges('DELETE', `${LINKS}?user_card_id=eq.c1&tag_id=eq.t1`, null, null)?.remove).toEqual([
+      { user_card_id: 'c1', tag_id: 't1' },
+    ]);
+    expect(parseTagChanges('DELETE', `${LINKS}?user_card_id=eq.c1`, null, null)?.remove).toEqual([{ user_card_id: 'c1', tag_id: null }]);
+  });
+
+  it('lit une étiquette créée (réponse renvoyée) ou supprimée', () => {
+    const created = [{ id: 't9', name: ' Monuments ', color: '#a78bfa', user_id: 'u' }];
+    expect(parseTagChanges('POST', TAGS, '{"name":"Monuments"}', created)?.upsertTags).toEqual([
+      { id: 't9', name: 'Monuments', color: '#a78bfa' },
+    ]);
+    // Sans « return=representation », rien à apprendre.
+    expect(parseTagChanges('POST', TAGS, '{"name":"Monuments"}', null)).toBeNull();
+    expect(parseTagChanges('DELETE', `${TAGS}?id=eq.t9`, null, null)?.deleteTagIds).toEqual(['t9']);
+  });
+
+  it('valide le message de la page', () => {
+    const changes = { add: [], remove: [], upsertTags: [], deleteTagIds: ['t'] };
+    expect(isTagsChangedMessage({ source: PAGE_MESSAGE_SOURCE, type: 'tags-changed', changes })).toBe(true);
+    expect(isTagsChangedMessage({ source: PAGE_MESSAGE_SOURCE, type: 'tags-changed', changes: {} })).toBe(false);
+  });
+});
+
+describe('report des étiquettes dans la base', () => {
+  let db: WikiMasterDB;
+  const none = { add: [], remove: [], upsertTags: [], deleteTagIds: [] };
+
+  beforeEach(async () => {
+    db = createDb(`test-${crypto.randomUUID()}`);
+    await db.open();
+    await db.tags.bulkPut([
+      { tag_id: 't1', name: 'Un', color: null, updated_at: 0 },
+      { tag_id: 't2', name: 'Deux', color: null, updated_at: 0 },
+    ]);
+    await db.copies.bulkPut([
+      { copy_id: 'c1', card_id: 'a', rarity: 'C', shiny: false, starred: false, added_at: 0, tags: ['t1'] },
+      { copy_id: 'c2', card_id: 'b', rarity: 'C', shiny: false, starred: false, added_at: 0, tags: ['t1', 't2'] },
+    ]);
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it('ajoute une étiquette, même inconnue de tags, sans doublon', async () => {
+    const add = { ...none, add: [{ user_card_id: 'c1', tag_id: 'inconnue' }, { user_card_id: 'c1', tag_id: 't1' }] };
+    expect((await applyTagChanges(db, add, NOW)).copiesUpdated).toBe(1);
+    expect((await db.copies.get('c1'))?.tags).toEqual(['t1', 'inconnue']);
+    expect((await applyTagChanges(db, add, NOW)).copiesUpdated).toBe(0);
+    expect(await db.copies.where('tags').equals('inconnue').count()).toBe(1);
+  });
+
+  it('retire une étiquette ou toutes, et ignore un exemplaire inconnu', async () => {
+    await applyTagChanges(db, { ...none, remove: [{ user_card_id: 'c2', tag_id: 't1' }, { user_card_id: 'x', tag_id: 't1' }] }, NOW);
+    expect((await db.copies.get('c2'))?.tags).toEqual(['t2']);
+    await applyTagChanges(db, { ...none, remove: [{ user_card_id: 'c2', tag_id: null }] }, NOW);
+    expect((await db.copies.get('c2'))?.tags).toEqual([]);
+  });
+
+  it('crée ou renomme une étiquette, et en supprime une partout', async () => {
+    await applyTagChanges(db, { ...none, upsertTags: [{ id: 't2', name: 'Deux bis', color: '#fff' }] }, NOW);
+    expect(await db.tags.get('t2')).toEqual({ tag_id: 't2', name: 'Deux bis', color: '#fff', updated_at: NOW });
+
+    const result = await applyTagChanges(db, { ...none, deleteTagIds: ['t1'] }, NOW);
+    expect(result).toMatchObject({ copiesUpdated: 2, tagsDeleted: 1 });
+    expect(await db.tags.get('t1')).toBeUndefined();
+    expect((await db.copies.get('c1'))?.tags).toEqual([]);
+    expect((await db.copies.get('c2'))?.tags).toEqual(['t2']);
+  });
+});

@@ -1,6 +1,9 @@
 import {
   isListingCreation,
   isPackOpening,
+  isTagRequest,
+  parseTagChanges,
+  type TagsChangedMessage,
   listingIdFromResponse,
   PAGE_MESSAGE_SOURCE,
   parseListingPayload,
@@ -12,7 +15,8 @@ import {
  * Monde MAIN : observe certains appels du site (fetch et XHR), comme bridge/intercept.js du legacy,
  * sans modifier ni la requête ni la réponse :
  * - POST /api/marketplace : mise en vente faite dans l'interface du site ;
- * - /api/packs/open : paquet ouvert, ses cartes rejoignent la collection.
+ * - /api/packs/open : paquet ouvert, ses cartes rejoignent la collection ;
+ * - Supabase /rest/v1/user_card_tags et /rest/v1/tags : étiquettes ajoutées, retirées, créées.
  * Les ventes faites par le bouton de l'extension partent du monde isolé et ne passent pas ici.
  */
 export default defineContentScript({
@@ -40,6 +44,13 @@ export default defineContentScript({
       window.postMessage(message, origin);
     }
 
+    function reportTags(method: string | undefined, url: string, body: unknown, responseJson: unknown) {
+      const changes = parseTagChanges(method, url, body, responseJson);
+      if (!changes) return;
+      const message: TagsChangedMessage = { source: PAGE_MESSAGE_SOURCE, type: 'tags-changed', changes };
+      window.postMessage(message, origin);
+    }
+
     const originalFetch = window.fetch;
     window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
       const promise = originalFetch.call(this, input, init);
@@ -47,7 +58,17 @@ export default defineContentScript({
         const request = input instanceof Request ? input : null;
         const url = request ? request.url : String(input);
         const method = init?.method ?? request?.method;
-        if (isPackOpening(url, origin)) {
+        if (isTagRequest(method, url)) {
+          const bodyPromise: Promise<unknown> =
+            init?.body !== undefined ? Promise.resolve(init.body) : request ? request.clone().text() : Promise.resolve(null);
+          promise
+            .then(async (response) => {
+              if (!response.ok) return;
+              const [body, json] = await Promise.all([bodyPromise, response.clone().json().catch(() => null)]);
+              reportTags(method, url, body, json);
+            })
+            .catch(() => {});
+        } else if (isPackOpening(url, origin)) {
           promise
             .then(async (response) => {
               if (response.ok) reportPack(await response.clone().json().catch(() => null));
@@ -81,7 +102,22 @@ export default defineContentScript({
     proto.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
       try {
         const info = meta.get(this);
-        if (info && isPackOpening(info.url, origin)) {
+        if (info && isTagRequest(info.method, info.url)) {
+          this.addEventListener(
+            'load',
+            () => {
+              if (this.status < 200 || this.status >= 300) return;
+              let json: unknown = null;
+              try {
+                json = JSON.parse(this.responseText);
+              } catch {
+                // réponse vide (204) ou non JSON
+              }
+              reportTags(info.method, info.url, body, json);
+            },
+            { once: true },
+          );
+        } else if (info && isPackOpening(info.url, origin)) {
           this.addEventListener(
             'load',
             () => {

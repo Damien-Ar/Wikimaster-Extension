@@ -9,7 +9,7 @@ import { onCollectionLoaded, refreshCollection, stopCollectionPolling } from './
 import Toolbar from './Toolbar.svelte';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
 import type { PricesForCardsResponse, Request } from '@/lib/messages';
-import { isPackOpenedMessage, isSiteListingMessage } from '@/lib/market/siteListing';
+import { isPackOpenedMessage, isSiteListingMessage, isTagsChangedMessage } from '@/lib/market/siteListing';
 import { badgeView } from '@/lib/prices/display';
 import type { ShownCard, ShownCardPrice } from '@/lib/prices/lookup';
 
@@ -72,6 +72,8 @@ export default defineContentScript({
         message = { type: 'sale:listed-by-site', sale: { copy_id, amount, listing_id } };
       } else if (isPackOpenedMessage(event.data)) {
         message = { type: 'packs:opened', response: event.data.response };
+      } else if (isTagsChangedMessage(event.data)) {
+        message = { type: 'tags:changed', changes: event.data.changes };
       }
       if (message) browser.runtime.sendMessage(message).catch((err) => console.warn('[WikiMasters] suivi du site impossible', err));
     };

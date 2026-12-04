@@ -2,6 +2,7 @@ import type { LoadResult } from './collection/load';
 import type { CollectionLoadOptions, CollectionLoadProgress, CollectionLoadResult } from './collection/loadAll';
 import type { Rarity } from './db/schemas';
 import type { recordListing } from './market/sale';
+import type { TagChanges } from './market/siteListing';
 import type { ShownCard, ShownCardPrice } from './prices/lookup';
 import type { PriceRequest } from './prices/queue';
 import type { WorkerStatus } from './prices/worker';
@@ -29,6 +30,8 @@ export type Request =
   | { type: 'sale:listed-by-site'; sale: { copy_id: string; amount: number; listing_id: string | null } }
   /** Paquet ouvert sur le site (réponse brute de /api/packs/open). Réponse : Response<PackApplyResult>. */
   | { type: 'packs:opened'; response: unknown }
+  /** Étiquettes changées sur le site. Réponse : Response<TagApplyResult>. */
+  | { type: 'tags:changed'; changes: TagChanges }
   /** Le site dit que la carte n'est plus possédée. Réponse : Response<null>. */
   | { type: 'sale:not-owned'; card_id: string };
 

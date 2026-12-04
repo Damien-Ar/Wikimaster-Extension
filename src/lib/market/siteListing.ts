@@ -1,5 +1,5 @@
 /**
- * Appels du site observés par le script en monde MAIN (mises en vente, paquets ouverts).
+ * Appels du site observés par le script en monde MAIN (mises en vente, paquets ouverts, étiquettes).
  * Ce module ne dépend de rien : il est inclus dans le script injecté dans la page.
  */
 
@@ -83,5 +83,116 @@ export function isSiteListingMessage(data: unknown): data is SiteListingMessage 
     !!msg.copy_id &&
     typeof msg.amount === 'number' &&
     msg.amount > 0
+  );
+}
+
+/** Base Supabase du site : les étiquettes y sont lues et écrites directement (PostgREST). */
+export const SUPABASE_ORIGIN = 'https://cyrxjeppjqsxxjayfrur.supabase.co';
+
+export type TagLink = { user_card_id: string; tag_id: string | null };
+
+/** Changements d'étiquettes faits sur le site. tag_id null dans remove = toutes les étiquettes de l'exemplaire. */
+export type TagChanges = {
+  add: { user_card_id: string; tag_id: string }[];
+  remove: TagLink[];
+  /** Étiquettes créées ou modifiées (lignes renvoyées par PostgREST). */
+  upsertTags: { id: string; name: string; color: string | null }[];
+  deleteTagIds: string[];
+};
+
+export type TagsChangedMessage = {
+  source: typeof PAGE_MESSAGE_SOURCE;
+  type: 'tags-changed';
+  changes: TagChanges;
+};
+
+const restTable = (url: string): { table: string; params: URLSearchParams } | null => {
+  try {
+    const parsed = new URL(url);
+    if (parsed.origin !== SUPABASE_ORIGIN) return null;
+    const match = parsed.pathname.match(/^\/rest\/v1\/([a-z_]+)\/?$/);
+    return match ? { table: match[1]!, params: parsed.searchParams } : null;
+  } catch {
+    return null;
+  }
+};
+
+/** L'appel touche aux étiquettes (liens exemplaire ↔ étiquette, ou étiquettes elles-mêmes). */
+export function isTagRequest(method: string | undefined, url: string): boolean {
+  const m = (method ?? 'GET').toUpperCase();
+  if (m === 'GET' || m === 'HEAD') return false;
+  const target = restTable(url);
+  return target?.table === 'user_card_tags' || target?.table === 'tags';
+}
+
+const asRows = (value: unknown): Record<string, unknown>[] => {
+  let json = value;
+  if (typeof value === 'string') {
+    try {
+      json = JSON.parse(value);
+    } catch {
+      return [];
+    }
+  }
+  const list = Array.isArray(json) ? json : json && typeof json === 'object' ? [json] : [];
+  return list.filter((r): r is Record<string, unknown> => !!r && typeof r === 'object');
+};
+
+const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
+/** Filtre PostgREST « eq.<valeur> ». */
+const eq = (v: string | null) => (v?.startsWith('eq.') ? v.slice(3) || null : null);
+
+/**
+ * Traduit un appel réussi en changements d'étiquettes.
+ * - POST user_card_tags { user_card_id, tag_id } (ou un tableau) : ajout ;
+ * - DELETE user_card_tags?user_card_id=eq.…&tag_id=eq.… : retrait (sans tag_id : toutes) ;
+ * - POST / PATCH tags : étiquette créée ou modifiée, si la réponse renvoie la ligne ;
+ * - DELETE tags?id=eq.… : étiquette supprimée.
+ */
+export function parseTagChanges(method: string | undefined, url: string, body: unknown, response: unknown): TagChanges | null {
+  const target = restTable(url);
+  if (!target) return null;
+  const m = (method ?? 'GET').toUpperCase();
+  const changes: TagChanges = { add: [], remove: [], upsertTags: [], deleteTagIds: [] };
+
+  if (target.table === 'user_card_tags') {
+    if (m === 'POST') {
+      for (const row of asRows(body)) {
+        const user_card_id = str(row.user_card_id);
+        const tag_id = str(row.tag_id);
+        if (user_card_id && tag_id) changes.add.push({ user_card_id, tag_id });
+      }
+    } else if (m === 'DELETE') {
+      const user_card_id = eq(target.params.get('user_card_id'));
+      if (user_card_id) changes.remove.push({ user_card_id, tag_id: eq(target.params.get('tag_id')) });
+    }
+  } else if (target.table === 'tags') {
+    if (m === 'POST' || m === 'PATCH') {
+      for (const row of asRows(response)) {
+        const id = str(row.id);
+        const name = typeof row.name === 'string' ? row.name.trim() : null;
+        if (id && name) changes.upsertTags.push({ id, name, color: str(row.color) });
+      }
+    } else if (m === 'DELETE') {
+      const id = eq(target.params.get('id'));
+      if (id) changes.deleteTagIds.push(id);
+    }
+  }
+
+  const empty = !changes.add.length && !changes.remove.length && !changes.upsertTags.length && !changes.deleteTagIds.length;
+  return empty ? null : changes;
+}
+
+export function isTagsChangedMessage(data: unknown): data is TagsChangedMessage {
+  const msg = data as Partial<TagsChangedMessage> | null;
+  const c = msg?.changes;
+  return (
+    msg?.source === PAGE_MESSAGE_SOURCE &&
+    msg.type === 'tags-changed' &&
+    !!c &&
+    Array.isArray(c.add) &&
+    Array.isArray(c.remove) &&
+    Array.isArray(c.upsertTags) &&
+    Array.isArray(c.deleteTagIds)
   );
 }
