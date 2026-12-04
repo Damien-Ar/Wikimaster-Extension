@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { loadFirstCollectionPage } from '@/lib/collection/load';
 import { db } from '@/lib/db';
 import type { EnqueueResponse, LoadFirstPageResponse, Request } from '@/lib/messages';
+import { pricesForShownCards } from '@/lib/prices/lookup';
 import { enqueueCollectionPrices, enqueuePrices } from '@/lib/prices/queue';
 import { INITIAL_WORKER_STATE, PriceWorker, type WorkerState } from '@/lib/prices/worker';
 
@@ -71,6 +72,15 @@ export default defineBackground(() => {
           }),
           sendResponse,
           'mise en file des prix impossible',
+        );
+      case 'prices:for-cards':
+        return reply(
+          pricesForShownCards(db, message.cards).then((data) => {
+            runWorker();
+            return data;
+          }),
+          sendResponse,
+          'prix des cartes affichées indisponibles',
         );
       case 'prices:status':
         worker.status().then(sendResponse);

@@ -1,0 +1,55 @@
+/* Badge de prix sous le titre des cartes (style repris de l'ancienne extension). */
+.wm-price-badge {
+  position: relative;
+  z-index: 25;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: rgba(10, 14, 12, 0.84);
+  color: #b7ffd7;
+  border: 1px solid rgba(79, 255, 157, 0.48);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  font-size: 9px;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.wm-price-badge[data-variant='stale'] {
+  color: #f6c56f;
+  border-color: rgba(246, 197, 111, 0.55);
+}
+
+.wm-price-badge[data-variant='unsold'],
+.wm-price-badge[data-variant='unknown'] {
+  color: #d1d5db;
+  border-color: rgba(209, 213, 219, 0.35);
+}
+
+.wm-price-badge[data-variant='loading'] {
+  gap: 3px;
+  color: #e5e7eb;
+  border-color: rgba(229, 231, 235, 0.4);
+}
+
+.wm-price-badge[data-variant='loading']::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 999px;
+  animation: wm-price-spin 0.75s linear infinite;
+}
+
+@keyframes wm-price-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

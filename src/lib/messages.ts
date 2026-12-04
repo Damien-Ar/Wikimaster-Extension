@@ -1,4 +1,5 @@
 import type { LoadResult } from './collection/load';
+import type { ShownCard, ShownCardPrice } from './prices/lookup';
 import type { PriceRequest } from './prices/queue';
 import type { WorkerStatus } from './prices/worker';
 
@@ -9,6 +10,8 @@ export type Request =
   | { type: 'prices:enqueue-collection' }
   /** Met en file des prix précis (ex. cartes affichées). Réponse : EnqueueResponse. */
   | { type: 'prices:enqueue'; requests: PriceRequest[]; priority: number }
+  /** Prix des cartes affichées sur le site ; met en file ceux à charger. Réponse : PricesForCardsResponse. */
+  | { type: 'prices:for-cards'; cards: ShownCard[] }
   /** Réponse : WorkerStatus. */
   | { type: 'prices:status' };
 
@@ -16,4 +19,5 @@ export type Response<T> = { ok: true; data: T } | { ok: false; error: string };
 
 export type LoadFirstPageResponse = Response<LoadResult>;
 export type EnqueueResponse = Response<{ added: number }>;
+export type PricesForCardsResponse = Response<{ results: ShownCardPrice[]; enqueued: number }>;
 export type { WorkerStatus };
