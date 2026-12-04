@@ -67,7 +67,8 @@ describe('base WikiMasters', () => {
       min: 80,
       max: 200,
       count: 14,
-      updated_at: 1_700_000_000_000,
+      stats_date: '2026-11-23',
+      loaded_at: 1_700_000_000_000,
     });
     await db.prices.put(price);
     expect(await db.prices.get([CARD, 'SR'])).toEqual(price);
@@ -86,7 +87,13 @@ describe('base WikiMasters', () => {
   });
 
   it('refuse une rareté inconnue', () => {
-    expect(() => priceSchema.parse({ card_id: CARD, rarity: 'XX', avg: 1, min: 1, max: 1, count: 1, updated_at: 0 })).toThrow();
+    expect(() => priceSchema.parse({ card_id: CARD, rarity: 'XX', avg: 1, min: 1, max: 1, count: 1, stats_date: '2026-11-23', loaded_at: 0 })).toThrow();
+  });
+
+  it('exige stats_date null pour une carte invendue', () => {
+    const base = { card_id: CARD, rarity: 'C', avg: null, min: null, max: null, loaded_at: 0 };
+    expect(priceSchema.safeParse({ ...base, count: 0, stats_date: null }).success).toBe(true);
+    expect(priceSchema.safeParse({ ...base, count: 0, stats_date: '2026-11-23' }).success).toBe(false);
   });
 });
 

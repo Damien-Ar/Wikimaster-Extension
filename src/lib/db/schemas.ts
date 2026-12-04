@@ -44,18 +44,28 @@ export const copySchema = z.object({
 export type Copy = z.infer<typeof copySchema>;
 
 /**
- * Prix de la dernière semaine pour une carte dans une rareté,
- * issu de /api/marketplace/cards/{uuid}/price-history (by_rarity[r].weekly).
+ * Prix d'une carte dans une rareté, issu de /api/marketplace/cards/{uuid}/price-history :
+ * la semaine la plus récente parmi les 4 semaines complètes précédant la semaine courante
+ * (voir src/lib/prices/history.ts).
  */
-export const priceSchema = z.object({
-  card_id: id,
-  rarity: raritySchema,
-  avg: z.number().nonnegative(),
-  min: z.number().nonnegative(),
-  max: z.number().nonnegative(),
-  count: z.number().int().nonnegative(),
-  updated_at: timestamp,
-});
+export const priceSchema = z
+  .object({
+    card_id: id,
+    rarity: raritySchema,
+    /** Nombre de ventes de la semaine retenue ; 0 = invendue sur le dernier mois. */
+    count: z.number().int().nonnegative(),
+    /** null quand count vaut 0. */
+    avg: z.number().nonnegative().nullable(),
+    min: z.number().nonnegative().nullable(),
+    max: z.number().nonnegative().nullable(),
+    /** Début (lundi, AAAA-MM-JJ) de la semaine retenue ; null quand count vaut 0. */
+    stats_date: z.iso.date().nullable(),
+    /** Date du chargement, pour savoir quand recharger. */
+    loaded_at: timestamp,
+  })
+  .refine((p) => (p.count === 0) === (p.stats_date === null), {
+    message: 'stats_date doit être null si et seulement si count vaut 0',
+  });
 export type Price = z.infer<typeof priceSchema>;
 
 /**

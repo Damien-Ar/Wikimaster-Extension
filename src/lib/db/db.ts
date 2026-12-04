@@ -50,6 +50,12 @@ export function createDb(name: string = DB_NAME): WikiMasterDB {
         delete copy.image_url;
       });
     });
+
+  // v3 : prices gagne stats_date et loaded_at (ex updated_at), avg/min/max deviennent null si invendue.
+  // Aucun prix n'était encore chargé : on repart d'une table vide.
+  db.version(3)
+    .stores({ prices: '[card_id+rarity], card_id, loaded_at' })
+    .upgrade((tx) => tx.table('prices').clear());
   return db;
 }
 
