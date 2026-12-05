@@ -1,0 +1,144 @@
+<script lang="ts">
+  import type { FamilyDetail } from '@/lib/families/families';
+  import type { MarketOffer } from '@/lib/families/market';
+  import { badgeView } from '@/lib/prices/display';
+  import { emptyCardMarket, familyMarket, searchAllMissing, searchOneCard } from './familyMarket.svelte';
+
+  // Panneau « Marché des cartes manquantes » de l'ancienne extension : enchères en cours pour chaque carte manquante.
+  let { detail }: { detail: FamilyDetail } = $props();
+
+  const OFFERS_SHOWN = 4;
+  const market = $derived(familyMarket(detail.family.family_id));
+  const missing = $derived(detail.cards.filter((c) => c.status === 'missing'));
+
+  const searched = $derived(missing.filter((c) => market.cards[c.card.card_id]?.searchedAt || market.cards[c.card.card_id]?.loading).length);
+  const available = $derived(missing.filter((c) => market.cards[c.card.card_id]?.offers.length).length);
+
+  const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+  const endFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const formatEnd = (value: string | null) => {
+    const time = value ? Date.parse(value) : NaN;
+    return Number.isFinite(time) ? endFormat.format(time) : '';
+  };
+  /** Fin la plus proche d'abord (ordre du legacy) ; sans date à la fin. */
+  const byEnd = (a: MarketOffer, b: MarketOffer) => {
+    const ea = a.end_at ? Date.parse(a.end_at) : NaN;
+    const eb = b.end_at ? Date.parse(b.end_at) : NaN;
+    if (Number.isFinite(ea) && Number.isFinite(eb)) return ea - eb;
+    return Number.isFinite(ea) ? -1 : Number.isFinite(eb) ? 1 : 0;
+  };
+  const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`;
+</script>
+
+{#snippet offerLink(offer: MarketOffer)}
+  <a class="wm-family-market-offer" href={`/marketplace/${encodeURIComponent(offer.auction_id)}`} target="_blank" rel="noopener noreferrer">
+    <span class="wm-family-market-offer-copy">
+      <strong>{offer.price === null ? 'Voir l’annonce' : `${number.format(offer.price)} W`}</strong>
+      <span>{[offer.seller ? `par ${offer.seller}` : '', formatEnd(offer.end_at) ? `fin ${formatEnd(offer.end_at)}` : ''].filter(Boolean).join(' • ')}</span>
+    </span>
+    <span class="wm-family-market-offer-badges">
+      <em data-kind="rarity" style:--wm-chip-color={`var(--color-rarity-${offer.rarity.toLowerCase()})`}>{offer.rarity}</em>
+      {#if offer.shiny}<em>Shiny</em>{/if}
+    </span>
+    <span class="wm-family-market-arrow">↗</span>
+  </a>
+{/snippet}
+
+<section class="wm-family-market-panel">
+  <div class="wm-family-market-head">
+    <div>
+      <h2>Marché des cartes manquantes</h2>
+      <p>
+        Cherche une carte par son nom, ou toutes les manquantes d’un coup avec quelques mots partagés par leurs titres.
+        Les enchères sont reconnues par carte, quelle que soit la rareté de l’exemplaire vendu.
+      </p>
+    </div>
+    <button
+      type="button"
+      class="wm-family-primary wm-family-market-all"
+      disabled={market.running || !missing.length}
+      onclick={() => searchAllMissing(market, missing.map((c) => ({ card_id: c.card.card_id, name: c.card.name })))}
+    >
+      {market.running ? 'Recherche en cours…' : 'Rechercher toutes les manquantes'}
+    </button>
+  </div>
+
+  <div class="wm-family-market-summary" data-mode={market.running ? 'loading' : market.error ? 'error' : undefined}>
+    {#if market.running}
+      {market.progress || 'Recherche des cartes manquantes…'}
+    {:else if market.error}
+      Recherche interrompue : {market.error}
+    {:else if searched}
+      {searched} / {missing.length} recherchée{searched > 1 ? 's' : ''} • {plural(available, 'carte')} en vente
+    {:else}
+      {missing.length} carte{missing.length > 1 ? 's' : ''} manquante{missing.length > 1 ? 's' : ''} • aucune recherche lancée
+    {/if}
+  </div>
+
+  <div class="wm-family-market-groups">
+    {#each missing as view (view.card.card_id)}
+      {@const card = view.card}
+      {@const state = market.cards[card.card_id] ?? emptyCardMarket()}
+      {@const offers = [...state.offers].sort(byEnd)}
+      {@const badge = badgeView({ card_id: card.card_id, price: view.price, pending: view.pending }, Date.now())}
+      <article class="wm-family-market-card">
+        <div class="wm-family-market-card-head">
+          <div class="wm-family-market-thumb">
+            {#if card.image_url && !card.hide_image}
+              <img src={card.image_url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
+            {:else}
+              <img class="wm-family-market-logo" src="/logo.png" alt="WikiMasters" loading="lazy" decoding="async" />
+            {/if}
+          </div>
+          <div>
+            <strong>{card.name}</strong>
+            <span>
+              {card.rarity} • {state.loading
+                ? 'Recherche en cours…'
+                : state.error
+                  ? 'Erreur de recherche'
+                  : state.searchedAt
+                    ? offers.length
+                      ? `${plural(offers.length, 'annonce')} trouvée${offers.length > 1 ? 's' : ''}`
+                      : 'Aucune annonce'
+                    : 'Pas encore recherchée'}
+            </span>
+            <div class="wm-price-badge" data-variant={badge.variant} title={badge.title}>{badge.text}</div>
+          </div>
+          <button
+            type="button"
+            class="wm-family-secondary wm-family-market-search"
+            disabled={state.loading || market.running}
+            onclick={() => searchOneCard(market, { card_id: card.card_id, name: card.name })}
+          >
+            {state.loading ? 'Recherche…' : state.searchedAt ? 'Rechercher à nouveau' : 'Chercher sur le marché'}
+          </button>
+        </div>
+        {#if state.error}
+          <div class="wm-family-market-card-status is-error">Impossible de vérifier cette carte : {state.error}</div>
+        {:else if state.searchedAt && !state.loading && !offers.length}
+          <div class="wm-family-market-card-status">Aucune annonce active trouvée pour cette carte.</div>
+        {:else if offers.length}
+          <div class="wm-family-market-offers">
+            {#each offers.slice(0, OFFERS_SHOWN) as offer (offer.auction_id)}
+              {@render offerLink(offer)}
+            {/each}
+            {#if offers.length > OFFERS_SHOWN}
+              {@const extra = offers.length - OFFERS_SHOWN}
+              <details class="wm-family-market-more">
+                <summary>Voir {extra} autre{extra > 1 ? 's' : ''} annonce{extra > 1 ? 's' : ''}</summary>
+                <div>
+                  {#each offers.slice(OFFERS_SHOWN) as offer (offer.auction_id)}
+                    {@render offerLink(offer)}
+                  {/each}
+                </div>
+              </details>
+            {/if}
+          </div>
+        {/if}
+      </article>
+    {:else}
+      <div class="wm-family-market-empty"><strong>Aucune carte manquante</strong><span>Toutes les cartes de la famille sont possédées.</span></div>
+    {/each}
+  </div>
+</section>

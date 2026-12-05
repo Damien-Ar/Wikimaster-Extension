@@ -4,6 +4,8 @@ import type { Rarity } from './db/schemas';
 export type { FamilyDetail, FamilySummary } from './families/families';
 import type { CatalogQuery, searchCatalog } from './cards/catalog';
 export type CatalogSearchResponse = Awaited<ReturnType<typeof searchCatalog>>;
+import type { searchMarket } from './families/market';
+export type MarketSearchResponse = Awaited<ReturnType<typeof searchMarket>>;
 import type { recordListing } from './market/sale';
 import type { recordAuctions } from './market/auctions';
 import type { TagChanges } from './market/siteListing';
@@ -68,7 +70,9 @@ export type Request =
   /** card_id null : image automatique. Réponse : Response<null>. */
   | { type: 'families:set-cover'; family_id: string; card_id: string | null }
   /** Une page du catalogue du site (/api/cards), enregistrée dans cards. Réponse : Response<CatalogSearchResponse>. */
-  | { type: 'cards:search-catalog'; search: CatalogQuery; family_id: string | null };
+  | { type: 'cards:search-catalog'; search: CatalogQuery; family_id: string | null }
+  /** Une page du marché pour une requête texte (cartes manquantes d'une famille). Réponse : Response<MarketSearchResponse>. */
+  | { type: 'families:market-search'; query: string; page: number };
 
 export type Response<T> = { ok: true; data: T } | { ok: false; error: string };
 

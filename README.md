@@ -106,7 +106,12 @@ Prix : les cartes manquantes portent le badge de prix moyen de la collection ; l
 les tuiles de la liste le coût pour compléter. Une carte invendue ou sans prix chargé n’entre dans aucune somme et est signalée.
 Clé de prix : `card_id` + rareté de la carte. Ouvrir une famille met ses prix en file en priorité écran (0), la liste en priorité 5 ;
 la page se relit toutes les 5 s tant que des prix sont en attente.
-Logique dans `src/lib/families/families.ts`.
+Marché : le bouton « Marché des manquantes » remplace la grille par le panneau du legacy. « Rechercher toutes les manquantes »
+choisit quelques mots partagés par les titres (au moins deux cartes par mot, sinon le titre principal de la carte) et lit
+`GET /api/marketplace?page=…&limit=50&sort=recent&q=…` (3 pages au plus par mot, 1 à 2 s entre deux requêtes, arrêt sur limite du site) ;
+une enchère n’est rattachée qu’à la carte de même `card_id`, quelle que soit la rareté vendue. Chaque carte a aussi sa propre recherche.
+Les annonces (prix actuel, vendeur, fin, rareté, brillante) restent en mémoire de l’onglet ; les cartes lues rejoignent `cards`.
+Logique dans `src/lib/families/families.ts` et `src/lib/families/market.ts`.
 
 ## Base de données (Dexie, base `wikimaster`)
 

@@ -5,6 +5,7 @@
   import AddCardsModal from './AddCardsModal.svelte';
   import FamilyCard from './FamilyCard.svelte';
   import FamilyNameModal from './FamilyNameModal.svelte';
+  import MarketPanel from './MarketPanel.svelte';
   import { errorText, goToFamilies, REFRESH_EVENT, ROUTE_EVENT, routeFamilyId, send } from './familiesRoute';
 
   // Page Familles : liste des familles (accueil) ou inspection d'une famille, selon l'URL.
@@ -19,6 +20,8 @@
   let notFound = $state(false);
   let error = $state<string | null>(null);
   let editing = $state(false);
+  /** Panneau du marché des cartes manquantes à la place de la grille (mode Marché du legacy). */
+  let marketMode = $state(false);
   let filter = $state<Filter>('all');
   let shown = $state(CARD_BATCH);
   let modal = $state<null | 'create' | 'rename' | 'delete' | 'add'>(null);
@@ -65,6 +68,7 @@
       detail = null;
       notFound = false;
       editing = false;
+      marketMode = false;
       filter = 'all';
       shown = CARD_BATCH;
       modal = null;
@@ -231,7 +235,23 @@
             <button type="button" class="wm-family-secondary" onclick={() => (editing = false)}>Terminer</button>
             <button type="button" class="wm-family-danger" onclick={() => (modal = 'delete')}>Supprimer</button>
           {:else}
-            <button type="button" class="wm-family-primary" onclick={() => (editing = true)}>Modifier</button>
+            {#if detail.missing || marketMode}
+              <button
+                type="button"
+                class={marketMode ? 'wm-family-primary wm-family-market-toggle' : 'wm-family-secondary wm-family-market-toggle'}
+                title={marketMode ? 'Quitter le mode Marché' : 'Chercher les cartes manquantes actuellement en vente'}
+                onclick={() => (marketMode = !marketMode)}
+              >
+                {marketMode ? 'Retour aux cartes' : `Marché des manquantes (${detail.missing})`}
+              </button>
+            {/if}
+            <button
+              type="button"
+              class={marketMode ? 'wm-family-secondary' : 'wm-family-primary'}
+              onclick={() => ((marketMode = false), (editing = true))}
+            >
+              Modifier
+            </button>
           {/if}
         </div>
       </div>
@@ -279,7 +299,9 @@
         <div class="wm-family-modal-status" data-mode="error">{actionError}</div>
       {/if}
 
-      {#if total}
+      {#if marketMode && !editing}
+        <MarketPanel {detail} />
+      {:else if total}
         <div class="wm-family-filters">
           <button type="button" class:is-active={filter === 'all'} onclick={() => ((filter = 'all'), (shown = CARD_BATCH))}>
             Toutes <strong>{total.toLocaleString('fr-FR')}</strong>
@@ -306,7 +328,7 @@
         </div>
       {/if}
 
-      <div class="wm-family-results">
+      <div class="wm-family-results" hidden={marketMode && !editing}>
         {#each visible.slice(0, shown) as view (view.card.card_id)}
           {@const isCover = coverId === view.card.card_id}
           <div
@@ -338,7 +360,7 @@
           </div>
         {/each}
       </div>
-      {#if visible.length > shown}
+      {#if visible.length > shown && !(marketMode && !editing)}
         <button type="button" class="wm-family-secondary wm-family-more" onclick={() => (shown += CARD_BATCH)}>
           Afficher plus
         </button>

@@ -9,6 +9,7 @@ import { recordAuctions } from '@/lib/market/auctions';
 import { knownWikipediaUrls } from '@/lib/cards/wikipedia';
 import { cardFromSupabaseRow } from '@/lib/cards/supabaseCard';
 import { searchCatalog } from '@/lib/cards/catalog';
+import { searchMarket } from '@/lib/families/market';
 import {
   addCardsToFamily,
   createFamily,
@@ -253,6 +254,8 @@ export default defineBackground(() => {
         return reply(removeCardFromFamily(db, message.family_id, message.card_id), sendResponse, 'retrait de la carte impossible');
       case 'families:set-cover':
         return reply(setFamilyCover(db, message.family_id, message.card_id).then(() => null), sendResponse, 'choix de l’image impossible');
+      case 'families:market-search':
+        return reply(searchMarket(db, message.query, message.page), sendResponse, 'recherche sur le marché impossible');
       case 'cards:search-catalog':
         return reply(searchCatalog(db, message.search, { familyId: message.family_id }), sendResponse, 'recherche de cartes impossible');
       case 'prices:status':
