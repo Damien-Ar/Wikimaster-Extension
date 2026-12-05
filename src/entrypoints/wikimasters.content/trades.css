@@ -1,0 +1,288 @@
+/* Page /trades : valeur des échanges et mini-cartes. Règles copiées de styles.css de l'ancienne extension
+   (.wm-trade-*, .wm-average-spinner, .wm-tool-button limité au bouton « Valeurs »). La note de parrainage du legacy
+   (.wm-sponsor-note) n'est pas reprise. */
+
+.wm-trade-values-controls .wm-tool-button {
+  appearance: none;
+  border: 1px solid #bf94ff;
+  border-radius: 10px;
+  background: #bf94ff;
+  color: #211533;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+}
+
+.wm-trade-values-controls .wm-tool-button:hover:not(:disabled) {
+  background: #ceb0ff;
+  border-color: #ceb0ff;
+}
+
+.wm-trade-values-panel .wm-average-spinner,
+.wm-trade-total .wm-average-spinner {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 999px;
+  animation: wm-average-spin 0.75s linear infinite;
+}
+
+@keyframes wm-average-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.wm-trade-values-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.wm-trade-values-controls .wm-trade-values-button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.wm-trade-values-panel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.wm-trade-side {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(191, 148, 255, 0.24);
+  border-radius: 10px;
+  background: rgba(191, 148, 255, 0.055);
+}
+
+.wm-trade-side-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.wm-trade-side-heading strong {
+  overflow: hidden;
+  color: #f8fafc;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wm-trade-side-heading span {
+  flex: 0 0 auto;
+  color: #94a3b8;
+  font-size: 9px;
+}
+
+.wm-trade-value-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.wm-trade-value-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+.wm-trade-value-info {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wm-trade-value-title {
+  overflow: hidden;
+  color: #e2e8f0;
+  font-size: 10px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wm-trade-value-rarity {
+  flex: 0 0 auto;
+  color: #bf94ff;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.wm-trade-value-price {
+  color: #86efac;
+  font-size: 10px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.wm-trade-value-price.is-loading,
+.wm-trade-total .is-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #94a3b8;
+}
+
+.wm-trade-value-price.is-empty {
+  color: #64748b;
+}
+
+.wm-trade-currency-row .wm-trade-value-title {
+  color: #c4b5fd;
+  font-weight: 800;
+}
+
+.wm-trade-empty {
+  padding: 8px 10px;
+  color: #64748b;
+  font-size: 10px;
+}
+
+.wm-trade-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px 8px;
+  color: #c4b5fd;
+  font-size: 11px;
+}
+
+.wm-trade-total strong:last-child {
+  color: #bf94ff;
+  font-size: 12px;
+}
+
+.wm-trade-missing-note {
+  padding: 0 10px 8px;
+  color: #94a3b8;
+  font-size: 8px;
+}
+
+@media (max-width: 640px) {
+  .wm-trade-values-panel {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wm-trade-preview-card {
+  --wm-trade-accent: #94a3b8;
+  width: 82px;
+  flex: 0 0 82px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--wm-trade-accent) 72%, transparent);
+  border-radius: 9px;
+  background: rgba(8, 10, 14, 0.82);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
+  vertical-align: top;
+}
+
+.wm-trade-preview-card[data-rarity="L"] { --wm-trade-accent: #ffd45a; }
+.wm-trade-preview-card[data-rarity="UR"] { --wm-trade-accent: #ff9f43; }
+.wm-trade-preview-card[data-rarity="SR"] { --wm-trade-accent: #c98cff; }
+.wm-trade-preview-card[data-rarity="R"] { --wm-trade-accent: #64bfff; }
+.wm-trade-preview-card[data-rarity="PC"] { --wm-trade-accent: #6ee7ad; }
+.wm-trade-preview-card[data-rarity="C"] { --wm-trade-accent: #b7c1ce; }
+
+.wm-trade-preview-art {
+  position: relative;
+  width: 100%;
+  height: 74px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 30% 22%, color-mix(in srgb, var(--wm-trade-accent) 24%, transparent), transparent 46%),
+    linear-gradient(145deg, #1b2029, #080a0e);
+}
+
+.wm-trade-preview-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.wm-trade-preview-fallback {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--wm-trade-accent);
+  font-size: 22px;
+  font-weight: 950;
+  letter-spacing: -0.04em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+}
+
+.wm-trade-preview-art.is-fallback .wm-trade-preview-fallback {
+  display: flex;
+}
+
+.wm-trade-preview-rarity {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 2;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--wm-trade-accent) 88%, black 12%);
+  color: #111318;
+  font-size: 7px;
+  font-weight: 950;
+  line-height: 1;
+}
+
+.wm-trade-preview-title {
+  display: -webkit-box;
+  min-height: 28px;
+  padding: 5px 6px 6px;
+  overflow: hidden;
+  color: #f8fafc;
+  font-size: 8px;
+  font-weight: 760;
+  line-height: 1.16;
+  text-align: left;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.wm-trade-preview-card + span[title][style*="--color-rarity-"] {
+  display: none !important;
+}
+
+@media (max-width: 640px) {
+  .wm-trade-preview-card {
+    width: 72px;
+    flex-basis: 72px;
+  }
+
+  .wm-trade-preview-art {
+    height: 66px;
+  }
+
+  .wm-trade-preview-title {
+    font-size: 7.5px;
+  }
+}

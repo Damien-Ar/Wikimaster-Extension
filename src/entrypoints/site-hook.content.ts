@@ -24,6 +24,9 @@ import {
   parseListingPayload,
   type PackOpenedMessage,
   type SiteListingMessage,
+  isTradesRead,
+  isTradesReplayRequest,
+  type TradesSeenMessage,
 } from '@/lib/market/siteListing';
 
 /**
@@ -34,7 +37,8 @@ import {
  * - Supabase /rest/v1/user_card_tags et /rest/v1/tags : étiquettes ajoutées, retirées, créées ;
  * - POST /api/user-cards/{id}/discard et /api/user-cards/bulk-discard : exemplaires défaussés ;
  * - GET /api/marketplace et /api/marketplace/{id} : cartes vues sur le marché (et enchère inspectée) ;
- * - Supabase GET /rest/v1/cards?select=summary&id=eq.… : carte inspectée dans la collection.
+ * - Supabase GET /rest/v1/cards?select=summary&id=eq.… : carte inspectée dans la collection ;
+ * - GET /api/trades : échanges affichés sur /trades (cartes enregistrées, prix et mini-cartes).
  * Les ventes faites par le bouton de l'extension partent du monde isolé et ne passent pas ici.
  */
 export default defineContentScript({
@@ -82,6 +86,15 @@ export default defineContentScript({
       window.postMessage(message, origin);
     }
 
+    // Dernière réponse de /api/trades : la page peut la lire avant que le script de contenu (document_idle) écoute.
+    let lastTrades: unknown = null;
+    function reportTrades(responseJson: unknown) {
+      if (!responseJson) return;
+      lastTrades = responseJson;
+      const message: TradesSeenMessage = { source: PAGE_MESSAGE_SOURCE, type: 'trades-seen', response: responseJson };
+      window.postMessage(message, origin);
+    }
+
     function reportInspected(card_id: string) {
       console.debug('[WikiMasters] inspection de carte repérée', card_id);
       const message: CardInspectedMessage = { source: PAGE_MESSAGE_SOURCE, type: 'card-inspected', card_id };
@@ -103,6 +116,12 @@ export default defineContentScript({
       originalFetch(cardRowUrl(card_id), { headers: { ...supabaseHeaders, accept: 'application/json' } })
         .then((res) => (res.ok ? res.json() : null))
         .then(answer, () => answer(null));
+    });
+
+    // Le script de contenu redemande les échanges déjà lus par la page (réponse arrivée avant qu'il écoute).
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || event.origin !== origin || !isTradesReplayRequest(event.data)) return;
+      if (lastTrades) reportTrades(lastTrades);
     });
 
     // Étiquette posée ou retirée depuis une fenêtre de l'extension, avec la session Supabase du site.
@@ -143,6 +162,12 @@ export default defineContentScript({
           promise
             .then(async (response) => {
               if (response.ok) reportMarket(market.inspect, await response.clone().json().catch(() => null));
+            })
+            .catch(() => {});
+        } else if (isTradesRead(method, url, origin)) {
+          promise
+            .then(async (response) => {
+              if (response.ok) reportTrades(await response.clone().json().catch(() => null));
             })
             .catch(() => {});
         } else if (isDiscardRequest(method, url, origin)) {
@@ -216,6 +241,19 @@ export default defineContentScript({
               if (this.status < 200 || this.status >= 300) return;
               try {
                 reportMarket(market.inspect, JSON.parse(this.responseText));
+              } catch {
+                // réponse non JSON
+              }
+            },
+            { once: true },
+          );
+        } else if (info && isTradesRead(info.method, info.url, origin)) {
+          this.addEventListener(
+            'load',
+            () => {
+              if (this.status < 200 || this.status >= 300) return;
+              try {
+                reportTrades(JSON.parse(this.responseText));
               } catch {
                 // réponse non JSON
               }

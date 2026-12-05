@@ -419,3 +419,34 @@ export function tagCopyRequestInit(
     init: { method: 'DELETE', headers },
   };
 }
+
+/** Échanges lus par la page (/trades) : la réponse brute est transmise, l'extension la valide. */
+export type TradesSeenMessage = {
+  source: typeof PAGE_MESSAGE_SOURCE;
+  type: 'trades-seen';
+  response: unknown;
+};
+
+/** GET /api/trades sur le site (comme isTradesApi du legacy : ce chemin exactement). */
+export function isTradesRead(method: string | undefined, url: string, origin: string): boolean {
+  if ((method ?? 'GET').toUpperCase() !== 'GET') return false;
+  try {
+    const parsed = new URL(url, origin);
+    return parsed.origin === origin && parsed.pathname.replace(/\/$/, '') === '/api/trades';
+  } catch {
+    return false;
+  }
+}
+
+export function isTradesSeenMessage(data: unknown): data is TradesSeenMessage {
+  const msg = data as Partial<TradesSeenMessage> | null;
+  return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'trades-seen' && msg.response !== undefined && msg.response !== null;
+}
+
+/** Extension → page : renvoyer la dernière réponse de /api/trades lue par la page, s'il y en a une. */
+export type TradesReplayRequest = { source: typeof PAGE_MESSAGE_SOURCE; type: 'trades-replay-request' };
+
+export function isTradesReplayRequest(data: unknown): data is TradesReplayRequest {
+  const msg = data as Partial<TradesReplayRequest> | null;
+  return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'trades-replay-request';
+}

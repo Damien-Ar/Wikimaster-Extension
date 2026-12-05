@@ -2,6 +2,7 @@ import './style.css';
 import './legacy-styles.css';
 import './legacy-ui.css';
 import './families.css';
+import './trades.css';
 import { mount, unmount } from 'svelte';
 import { browser } from 'wxt/browser';
 import CollectionModal from './CollectionModal.svelte';
@@ -15,6 +16,7 @@ import Toolbar from './Toolbar.svelte';
 import PullStatsPanel from './PullStatsPanel.svelte';
 import { refreshPullStats } from './pullStats.svelte';
 import { applyDisplay, watchDisplay } from './displaySettings';
+import { createTradesView, isTradesPage, tradeDetailModal } from './trades';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
 import type { MarketSeenResponse, PricesForCardsResponse, Request, Response } from '@/lib/messages';
 import {
@@ -27,6 +29,7 @@ import {
   isPackOpenedMessage,
   isSiteListingMessage,
   isTagsChangedMessage,
+  isTradesSeenMessage,
 } from '@/lib/market/siteListing';
 import { wikipediaUrlFor } from '@/lib/cards/wikipedia';
 import { badgeView } from '@/lib/prices/display';
@@ -46,8 +49,11 @@ const isMarketplacePage = () => location.pathname === '/marketplace' || location
 /** Page d'ouverture des paquets (même test que isPullsPage du legacy). */
 const isPullsPage = () => location.pathname === '/pulls' || location.pathname.startsWith('/pulls/');
 const isAuctionPage = () => /^\/marketplace\/[0-9a-f-]{36}\/?$/i.test(location.pathname);
-/** Le prix d'une carte affichée est demandé à l'affichage seulement dans la collection ; sur le marché, à l'inspection. */
-const enqueueOnDisplay = () => isCollectionPage();
+/**
+ * Le prix d'une carte affichée est demandé à l'affichage dans la collection et dans le détail d'un échange ;
+ * sur le marché, à l'inspection.
+ */
+const enqueueOnDisplay = () => isCollectionPage() || isTradesPage();
 const NOT_LOADED_ON_MARKET = 'Prix pas encore chargé : ouvre l’enchère pour le charger.';
 
 function readRarity(card: Element): Rarity | null {
@@ -237,10 +243,16 @@ export default defineContentScript({
       } else if (isMarketSeenMessage(event.data)) {
         marketSeen(event.data.inspect, event.data.response);
         return;
+      } else if (isTradesSeenMessage(event.data)) {
+        tradesView.seen(event.data.response);
+        return;
       }
       if (message) browser.runtime.sendMessage(message).catch((err) => console.warn('[WikiMasters] suivi du site impossible', err));
     };
     window.addEventListener('message', onPageMessage);
+
+    // Page /trades : valeur des échanges et mini-cartes (module à part).
+    const tradesView = createTradesView();
 
     /** Paquet ouvert : ses cartes rejoignent la collection et le journal des tirages, puis le panneau de /pulls se met à jour. */
     function packOpened(response: unknown) {
@@ -488,11 +500,15 @@ export default defineContentScript({
       ensureFamiliesNav();
       syncFamiliesPage();
       syncPullStats();
+      tradesView.sync();
       if (isCollectionPage()) placeToolbar(toolbarHost);
       else toolbarHost.remove();
-      if (!isCollectionPage() && !isMarketplacePage()) return;
+      if (!isCollectionPage() && !isMarketplacePage() && !isTradesPage()) return;
+      // Sur /trades, seules les cartes de la fenêtre « Détail de l'échange » reçoivent un badge (comme le legacy).
+      const root = isTradesPage() ? tradeDetailModal() : document;
+      if (!root) return;
 
-      for (const h3 of document.querySelectorAll('h3')) {
+      for (const h3 of root.querySelectorAll('h3')) {
         const card = h3.closest(CARD_SELECTOR) ?? h3.closest(ANY_CARD_SELECTOR);
         if (!card) continue;
         const name = h3.textContent?.trim();
@@ -528,6 +544,7 @@ export default defineContentScript({
       pending.clear();
       if (still.length) void request(still);
       if (auctionPending) void refreshAuction();
+      tradesView.poll();
     }, PENDING_POLL_MS);
 
     ctx.onInvalidated(() => {
@@ -539,6 +556,7 @@ export default defineContentScript({
       familiesHost.remove();
       if (pullStatsPanel) void unmount(pullStatsPanel);
       pullStatsHost.remove();
+      tradesView.destroy();
       document.getElementById(FAMILIES_NAV_ID)?.remove();
       document.documentElement.classList.remove('wm-families-route');
       mutations.disconnect();

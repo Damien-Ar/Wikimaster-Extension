@@ -6,6 +6,7 @@ import { applyPackOpening } from '@/lib/collection/packs';
 import { readPullStats, resetPullStats } from '@/lib/collection/pullStats';
 import { applyTagChanges } from '@/lib/collection/tags';
 import { recordAuctions } from '@/lib/market/auctions';
+import { cardPreviews, recordTrades, tradePrices } from '@/lib/trades/trades';
 import { knownWikipediaUrls } from '@/lib/cards/wikipedia';
 import { cardFromSupabaseRow } from '@/lib/cards/supabaseCard';
 import { searchCatalog } from '@/lib/cards/catalog';
@@ -192,6 +193,19 @@ export default defineBackground(() => {
           sendResponse,
           'lecture du marché impossible',
         );
+      case 'trades:seen':
+        return reply(recordTrades(db, message.response), sendResponse, 'lecture des échanges impossible');
+      case 'trades:prices':
+        return reply(
+          tradePrices(db, message.requests, { enqueue: message.enqueue }).then((data) => {
+            if (data.enqueued) runWorker();
+            return data;
+          }),
+          sendResponse,
+          'prix des échanges indisponibles',
+        );
+      case 'cards:previews':
+        return reply(cardPreviews(db, message.names), sendResponse, 'fiches des cartes indisponibles');
       case 'cards:inspected':
         return reply(
           (async () => {

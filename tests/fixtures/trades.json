@@ -1,0 +1,77 @@
+{
+  "_comment": "Réponse de GET /api/trades : forme DÉDUITE de l'ancienne extension (mapTrade, bridge/core.js), pas observée sur le site. Les deux dernières entrées sont volontairement invalides.",
+  "trades": [
+    {
+      "id": "7f1c2a9e-0b4d-4c55-9d1e-3a2b1c0d9e8f",
+      "status": "pending",
+      "initiator_id": "user-alice",
+      "recipient_id": "user-bob",
+      "initiator_wikibidous": 150,
+      "recipient_wikibidous": "0",
+      "initiator": { "id": "user-alice", "username": "Alice" },
+      "recipient": { "id": "user-bob", "username": "Bob" },
+      "items": [
+        {
+          "id": "item-1",
+          "card_id": "c5388055-d95a-4e2a-991d-4ff8830901fe",
+          "offered_by": "user-alice",
+          "snapshot_rarity": "SR",
+          "card": {
+            "id": "c5388055-d95a-4e2a-991d-4ff8830901fe",
+            "wikipedia_title": "Bâtiment de la Mala škola à Koceljeva",
+            "wikipedia_url": "https://fr.wikipedia.org/wiki/B%C3%A2timent_de_la_Mala_%C5%A1kola_%C3%A0_Koceljeva",
+            "image_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c4/x.JPG/330px-x.JPG",
+            "rarity": "C",
+            "hide_image": false
+          }
+        },
+        {
+          "id": "item-2",
+          "card_id": "89a785fe-77c5-42de-a5be-9fff03105aa7",
+          "offered_by": "user-alice",
+          "snapshot_rarity": null,
+          "card": {
+            "id": "89a785fe-77c5-42de-a5be-9fff03105aa7",
+            "wikipedia_title": "Bodom",
+            "image_url": null,
+            "rarity": "R"
+          }
+        },
+        {
+          "id": "item-3",
+          "card_id": "2d0e5c1a-7b7e-4a8f-8c11-5d2f4b9e6a70",
+          "offered_by": "user-bob",
+          "snapshot_rarity": "L",
+          "card": {
+            "id": "2d0e5c1a-7b7e-4a8f-8c11-5d2f4b9e6a70",
+            "wikipedia_title": "Tour Eiffel",
+            "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a8/Tour_Eiffel.jpg",
+            "rarity": "UR",
+            "hide_image": true
+          }
+        },
+        { "id": "item-cassé", "offered_by": "user-bob", "card": { "id": "sans-titre" } },
+        {
+          "id": "item-inconnu",
+          "card_id": "card-hors-echange",
+          "offered_by": "user-charlie",
+          "snapshot_rarity": "C",
+          "card": { "id": "card-hors-echange", "wikipedia_title": "Carte d'un tiers", "rarity": "C" }
+        }
+      ]
+    },
+    {
+      "id": "a3e9d0f2-55c1-4f0b-b2a8-1e6c7d8f9a01",
+      "status": "pending",
+      "initiator_id": "user-carol",
+      "recipient_id": "user-alice",
+      "initiator_wikibidous": 0,
+      "recipient_wikibidous": 0,
+      "initiator": null,
+      "recipient": { "id": "user-alice", "username": "Alice" },
+      "items": []
+    },
+    { "id": "sans-joueurs", "items": [] },
+    "pas un objet"
+  ]
+}

@@ -44,10 +44,10 @@ Les quatre pièces :
 
 1. **`src/entrypoints/site-hook.content.ts`**, injecté dans le monde MAIN au `document_start`. Il enveloppe `fetch` et `XMLHttpRequest` avant le code du site, lit la requête (méthode, corps) et une copie de la réponse, sans jamais les modifier ni les retarder. Il transmet ce qu'il voit par `window.postMessage`.
 2. **`src/entrypoints/wikimasters.content/`**, script de contenu du monde isolé. Il relaie les messages du hook au service worker, pose la barre d'outils, les badges de prix, le bouton Wikipédia, le lien « Familles », et monte les composants Svelte.
-3. **`src/entrypoints/background.ts`**, le service worker. Seul à écrire dans la base. Il répond aux messages typés de `src/lib/messages.ts` (`collection:*`, `prices:*`, `sale:*`, `packs:opened`, `pulls:*`, `tags:changed`, `cards:*`, `market:seen`, `families:*`), lance le chargement de la collection et fait tourner le job des prix.
+3. **`src/entrypoints/background.ts`**, le service worker. Seul à écrire dans la base. Il répond aux messages typés de `src/lib/messages.ts` (`collection:*`, `prices:*`, `sale:*`, `packs:opened`, `pulls:*`, `tags:changed`, `cards:*`, `market:seen`, `families:*`, `trades:*`), lance le chargement de la collection et fait tourner le job des prix.
 4. **`src/entrypoints/popup/`**, le popup : nombre de lignes par table (dont « Tirages »), état de la file des prix (prochaines cartes et leur priorité), réglages d'affichage. Le chargement de la collection se lance depuis la barre de /collection.
 
-La logique est dans `src/lib/` (sans dépendance au navigateur, donc testable) : `api/` (client HTTP), `collection/`, `prices/`, `market/`, `cards/`, `families/`, `db/`.
+La logique est dans `src/lib/` (sans dépendance au navigateur, donc testable) : `api/` (client HTTP), `collection/`, `prices/`, `market/`, `cards/`, `families/`, `trades/`, `db/`.
 
 ### Règle de stockage
 
@@ -73,6 +73,7 @@ La base est une copie locale de la collection, alimentée de deux façons :
 | Supabase `/rest/v1/tags` | Création ou modification (quand la réponse renvoie la ligne) et suppression dans `tags`. |
 | `POST /api/user-cards/{id}/discard`, `POST /api/user-cards/bulk-discard` `{ card_ids }` | Exemplaires retirés de `copies`. En cas de défausse partielle, seuls ceux que le site confirme. |
 | `GET /api/marketplace`, `GET /api/marketplace/{id}` | Cartes du marché enregistrées dans `cards`. L'inspection d'une enchère met son prix en file (priorité 0, rareté `snapshot_rarity`). |
+| `GET /api/trades` | Cartes des échanges enregistrées dans `cards` (une fiche connue garde ce que la réponse ne donne pas). Les échanges restent en mémoire de l'onglet. Si la page a lu la réponse avant que le script de contenu écoute, le hook la renvoie ; sans aucune réponse 2,5 s après l'arrivée sur /trades, l'extension lit `/api/trades` elle-même, une fois par visite (le legacy le faisait à chaque visite). |
 | Supabase `GET /rest/v1/cards?select=summary&id=eq.…` | Le site ouvre le détail d'une carte : son prix passe en tête de file (raretés de ses exemplaires, à défaut celle du catalogue). Si la carte est inconnue, sa ligne Supabase est lue et enregistrée. |
 
 Supabase : `cyrxjeppjqsxxjayfrur.supabase.co/rest/v1/`. Les requêtes Supabase de l'extension (étiquettes posées depuis « Mes doublons ») partent de la page avec les en-têtes d'authentification du site, gardés en mémoire seulement.
@@ -116,7 +117,7 @@ Toute demande de prix passe par la table `price_queue` (`src/lib/prices/queue.ts
 | Priorité | Constante | Usage |
 | --- | --- | --- |
 | p0 | `PRIORITY.inspected` | Carte inspectée dans la collection, enchère inspectée sur le marché. |
-| p1 | `PRIORITY.visible` | Badges affichés à l'écran (seulement les cartes proches de l'écran), page d'une famille. |
+| p1 | `PRIORITY.visible` | Badges affichés à l'écran (seulement les cartes proches de l'écran), page d'une famille, panneau « Valeurs » d'un échange. |
 | p5 | `FAMILY_PRICE_PRIORITY.list` | Liste des familles. |
 | p10 | `PRIORITY.collection` | Balayage de la collection, cartes lues au chargement, paquets ouverts, « Plus chères ». |
 
@@ -217,6 +218,19 @@ Sur `/pulls`, le panneau « Vos statistiques » du legacy : total « N cartes »
 - **Placement** : le legacy insérait le panneau après son bloc `#wm-pulls-info`, lui-même placé après le sous-titre (`<p>`) de l'en-tête « Ouvrir un paquet ». Ce bloc n'existe pas ici : le panneau se place directement après ce sous-titre (à défaut, à la fin de l'en-tête). Il se met à jour après chaque paquet ouvert (réponse du service worker à `packs:opened`) et disparaît quand on quitte /pulls.
 
 Code : `src/lib/collection/pullStats.ts`, `PullStatsPanel.svelte`, `pullStats.svelte.ts`.
+
+### Échanges
+
+Sur `/trades`, la valeur des échanges et les mini-cartes de `features/trades.js` du legacy, avec son CSS (`.wm-trade-*`).
+
+- **Source** : `GET /api/trades` lu par la page. Forme déduite du legacy (`mapTrade` de `bridge/core.js`), pas encore observée ici : `{ trades: [{ id, status, initiator_id, recipient_id, initiator_wikibidous, recipient_wikibidous, initiator: { username }, recipient: { username }, items: [{ card_id, offered_by, snapshot_rarity, card: { id, wikipedia_title, rarity, image_url, … } }] }] }`. Une carte appartient au côté dont l'id vaut `offered_by`. Un échange ou une carte inattendus sont ignorés un à un.
+- **Repérage** : un échange affiché est un `.card-frame` qui contient le bouton « Voir le détail de l'échange ». Il est associé à un échange de la réponse par le score du legacy (titres des cartes dans les attributs `title`, noms des joueurs dans le texte).
+- **Valeurs** (n° 15) : bouton « Valeurs » / « Masquer les valeurs » en bas de chaque échange, comme le legacy. Il ouvre un panneau à deux colonnes, une par joueur (nom et nombre de cartes) : prix moyen de chaque carte (clé `card_id` + `snapshot_rarity`, même rendu que les badges : moyenne, « Invendue », ⏳, chargement), WikiBidous ajoutés, total. Le total est la somme des moyennes connues plus les WikiBidous ; une carte invendue ou sans prix n'y entre pas : « Total connu » et la note « N cartes sans prix moyen, non comptées » (comme les familles). Les prix passent en file en p1 à l'ouverture, et le panneau se relit toutes les 5 s tant que des prix sont en attente.
+- **Mini-cartes** (n° 16) : chaque pastille de carte de la liste (`span[title]` coloré par `--color-rarity-…`) est précédée d'une mini-carte (image, rareté, titre complet) et masquée par le CSS. Image tirée de la réponse, à défaut de `cards` (par titre) ; initiales si la carte n'a pas d'image ou la masque (`hide_image`).
+- **Détail d'un échange** : dans la fenêtre « Détail de l'échange », les cartes reçoivent le badge de prix ordinaire (p1), comme le legacy.
+- Tout ce qui est ajouté disparaît quand on quitte /trades.
+
+Code : `src/lib/trades/trades.ts`, `trades.ts` et `trades.css` du script de contenu.
 
 ## Développement
 

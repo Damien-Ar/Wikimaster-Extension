@@ -9,7 +9,8 @@ export type BadgeView = {
 };
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
-const formatW = (n: number) => `${number.format(Math.round(n))} W`;
+/** Montant en WikiBidous, arrondi : « 1 234 W ». */
+export const formatW = (n: number) => `${number.format(Math.round(n))} W`;
 const day = (iso: string) => {
   const [, m, d] = iso.split('-');
   return `${d}/${m}`;

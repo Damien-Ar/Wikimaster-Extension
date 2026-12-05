@@ -130,6 +130,14 @@ nombre de cartes tirées, puis pour chaque rareté (C, PC, R, SR, UR, L) une bar
 (une ligne par exemplaire tiré, donc une réponse rejouée ne compte pas deux fois), et se met à jour après chaque paquet.
 Les anciennes statistiques du legacy (`wm_pull_stats_v1`) ne sont pas importées. Logique dans `src/lib/collection/pullStats.ts`.
 
+## Échanges
+
+Sur `/trades`, chaque échange reçoit le bouton « Valeurs » de l’ancienne extension : un panneau à deux colonnes (une par joueur)
+donne le prix moyen de chaque carte (clé `card_id` + rareté de l’exemplaire échangé, file des prix en priorité écran), les WikiBidous
+ajoutés et le total ; une carte invendue ou sans prix n’entre pas dans le total, qui devient « Total connu ». Les noms de cartes
+tronqués sont précédés de mini-cartes (image, rareté, titre complet). Les échanges viennent de `GET /api/trades` lu par la page
+(forme déduite du legacy) et restent en mémoire de l’onglet ; leurs cartes rejoignent `cards`. Logique dans `src/lib/trades/trades.ts`.
+
 ## Base de données (Dexie, base `wikimaster`)
 
 | Table      | Clé primaire        | Index                                              |

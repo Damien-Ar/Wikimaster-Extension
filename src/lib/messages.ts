@@ -12,6 +12,7 @@ import type { TagChanges } from './market/siteListing';
 import type { ShownCard, ShownCardPrice } from './prices/lookup';
 import type { PriceRequest } from './prices/queue';
 import type { WorkerStatus } from './prices/worker';
+import type { CardPreviewInfo, Trade, TradePrice } from './trades/trades';
 
 /** Messages échangés entre les pages de l'extension et le service worker. */
 export type Request =
@@ -75,13 +76,21 @@ export type Request =
   /** Une page du catalogue du site (/api/cards), enregistrée dans cards. Réponse : Response<CatalogSearchResponse>. */
   | { type: 'cards:search-catalog'; search: CatalogQuery; family_id: string | null }
   /** Une page du marché pour une requête texte (cartes manquantes des familles). Réponse : Response<MarketSearchResponse>. */
-  | { type: 'families:market-search'; query: string; page: number };
+  | { type: 'families:market-search'; query: string; page: number }
+  /** Réponse de /api/trades lue sur le site : cartes enregistrées dans cards. Réponse : Response<Trade[]>. */
+  | { type: 'trades:seen'; response: unknown }
+  /** Prix des cartes d'échanges ; enqueue : met en file (p1) ceux à charger. Réponse : TradePricesResponse. */
+  | { type: 'trades:prices'; requests: PriceRequest[]; enqueue: boolean }
+  /** Image et rareté des cartes connues pour ces titres (mini-cartes). Réponse : Response<Record<titre normalisé, CardPreviewInfo[]>>. */
+  | { type: 'cards:previews'; names: string[] };
 
 export type Response<T> = { ok: true; data: T } | { ok: false; error: string };
 
 export type EnqueueResponse = Response<{ added: number }>;
 export type MarketSeenResponse = Response<Awaited<ReturnType<typeof recordAuctions>>>;
 export type PricesForCardsResponse = Response<{ results: ShownCardPrice[]; enqueued: number }>;
+export type TradePricesResponse = Response<{ prices: TradePrice[]; enqueued: number }>;
+export type { CardPreviewInfo, Trade, TradePrice };
 export type { WorkerStatus };
 
 /** État du chargement complet de la collection, tenu par le service worker. */
