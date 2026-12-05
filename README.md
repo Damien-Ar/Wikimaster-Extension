@@ -67,6 +67,11 @@ Les étiquettes passent par Supabase (`/rest/v1/user_card_tags` : POST = ajout, 
 Les défausses (`POST /api/user-cards/{id}/discard`, `POST /api/user-cards/bulk-discard` avec `{ card_ids }`) retirent les exemplaires de `copies` ;
 en cas de défausse partielle, seuls ceux que le site confirme sont retirés.
 
+## Bouton Wikipédia
+
+Sur toutes les pages du site, chaque carte reçoit en haut à droite le bouton « W » de l’ancienne extension, qui ouvre l’article
+dans un nouvel onglet sans ouvrir la carte. Le lien vient de `cards.wikipedia_url` quand la carte est connue, sinon du titre.
+
 ## Base de données (Dexie, base `wikimaster`)
 
 | Table      | Clé primaire        | Index                                              |

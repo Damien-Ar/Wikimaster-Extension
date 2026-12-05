@@ -124,3 +124,41 @@
     gap: 6px;
   }
 }
+
+/* Bouton Wikipédia sur les cartes (règles de styles.css de l'ancienne extension, « v4 — Wikipédia »). */
+.wm-wikipedia-card-button {
+  position: absolute;
+  top: 34px;
+  right: 6px;
+  z-index: 36;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  height: 25px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 7px;
+  background: rgba(8, 10, 14, 0.82);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  font-family: Georgia, serif;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  text-decoration: none;
+  backdrop-filter: blur(4px);
+}
+
+.wm-wikipedia-card-button:hover {
+  border-color: #bf94ff;
+  background: rgba(191, 148, 255, 0.18);
+  color: #fff;
+}
+
+@media (max-width: 640px) {
+  .wm-wikipedia-card-button {
+    width: 23px;
+    height: 23px;
+    font-size: 13px;
+  }
+}

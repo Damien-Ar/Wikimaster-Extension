@@ -34,6 +34,8 @@ export type Request =
   | { type: 'tags:changed'; changes: TagChanges }
   /** Exemplaires défaussés sur le site. Réponse : Response<number> (exemplaires retirés). */
   | { type: 'cards:discarded'; copy_ids: string[] }
+  /** Liens Wikipédia connus pour ces titres. Réponse : Response<Record<titre normalisé, url>>. */
+  | { type: 'cards:wikipedia-urls'; names: string[] }
   /** Le site dit que la carte n'est plus possédée. Réponse : Response<null>. */
   | { type: 'sale:not-owned'; card_id: string };
 

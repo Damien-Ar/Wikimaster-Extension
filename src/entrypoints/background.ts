@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { loadCollection } from '@/lib/collection/loadAll';
 import { applyPackOpening } from '@/lib/collection/packs';
 import { applyTagChanges } from '@/lib/collection/tags';
+import { knownWikipediaUrls } from '@/lib/cards/wikipedia';
 import type { CollectionLoadOptions } from '@/lib/collection/loadAll';
 import type { Rarity } from '@/lib/db/schemas';
 import type { CollectionJob, CollectionStatus, EnqueueResponse, LoadFirstPageResponse, Request } from '@/lib/messages';
@@ -168,6 +169,8 @@ export default defineBackground(() => {
         return reply(applyTagChanges(db, message.changes), sendResponse, 'mise à jour des étiquettes impossible');
       case 'cards:discarded':
         return reply(forgetCopies(db, message.copy_ids), sendResponse, 'retrait des cartes défaussées impossible');
+      case 'cards:wikipedia-urls':
+        return reply(knownWikipediaUrls(db, message.names), sendResponse, 'liens Wikipédia indisponibles');
       case 'sale:not-owned':
         return reply(forgetCard(db, message.card_id).then(() => null), sendResponse, 'mise à jour de la collection impossible');
       case 'prices:status':

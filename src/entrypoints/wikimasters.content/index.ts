@@ -8,9 +8,11 @@ import SaleModal from './SaleModal.svelte';
 import { onCollectionLoaded, refreshCollection, stopCollectionPolling } from './collectionJob.svelte';
 import Toolbar from './Toolbar.svelte';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
-import type { PricesForCardsResponse, Request } from '@/lib/messages';
+import type { PricesForCardsResponse, Request, Response } from '@/lib/messages';
 import { isCardsDiscardedMessage, isPackOpenedMessage, isSiteListingMessage, isTagsChangedMessage } from '@/lib/market/siteListing';
+import { wikipediaUrlFor } from '@/lib/cards/wikipedia';
 import { badgeView } from '@/lib/prices/display';
+import { normalizeTitle } from '@/lib/prices/lookup';
 import type { ShownCard, ShownCardPrice } from '@/lib/prices/lookup';
 
 /** Carte du site : bloc cliquable arrondi qui contient le titre en h3 (même repère que l'ancienne extension). */
@@ -40,6 +42,39 @@ function placeToolbar(host: HTMLElement) {
   const h1 = [...document.querySelectorAll('h1')].find((el) => el.textContent?.trim() === 'Collection');
   const header = h1?.parentElement;
   if (header?.parentElement) header.insertAdjacentElement('afterend', host);
+}
+
+/** Cartes du site sur toutes les pages (repère du legacy pour le bouton Wikipédia). */
+const ANY_CARD_SELECTOR = 'div[class*="glow-"]';
+const WIKI_CLASS = 'wm-wikipedia-card-button';
+
+/** Bouton « W » en haut à droite de la carte, qui ouvre l'article dans un nouvel onglet sans ouvrir la carte. */
+function ensureWikipediaButton(card: Element): HTMLAnchorElement | null {
+  const title = card.querySelector('h3')?.textContent?.trim();
+  if (!title) return null;
+  let button = card.querySelector<HTMLAnchorElement>(`:scope > .${WIKI_CLASS}`);
+  if (button && button.dataset.title === title) return null;
+  const url = wikipediaUrlFor(title);
+  if (!url) return null;
+  if (!button) {
+    button = document.createElement('a');
+    button.className = WIKI_CLASS;
+    button.target = '_blank';
+    button.rel = 'noopener noreferrer';
+    button.referrerPolicy = 'no-referrer';
+    button.textContent = 'W';
+    button.title = 'Ouvrir l’article Wikipédia';
+    const stop = (event: Event) => event.stopPropagation();
+    button.addEventListener('pointerdown', stop);
+    button.addEventListener('mousedown', stop);
+    button.addEventListener('click', stop);
+    card.append(button);
+  }
+  // Carte réutilisée par le site pour un autre titre : le lien suit.
+  button.dataset.title = title;
+  button.href = url;
+  button.setAttribute('aria-label', `Ouvrir Wikipédia : ${title}`);
+  return button;
 }
 
 function renderBadge(card: Element, result: ShownCardPrice) {
@@ -165,7 +200,35 @@ export default defineContentScript({
       scan();
     });
 
+    // Liens connus du site (cards.wikipedia_url) : ils remplacent le lien construit depuis le titre.
+    const wikiPending = new Map<string, HTMLAnchorElement[]>();
+    let wikiTimer: ReturnType<typeof setTimeout> | null = null;
+    function upgradeWikipediaLinks() {
+      wikiTimer = null;
+      const batch = new Map(wikiPending);
+      wikiPending.clear();
+      const message: Request = { type: 'cards:wikipedia-urls', names: [...batch.keys()] };
+      browser.runtime
+        .sendMessage(message)
+        .then((res: Response<Record<string, string>>) => {
+          if (!res?.ok) return;
+          for (const [name, buttons] of batch) {
+            const url = res.data[name];
+            if (url) for (const b of buttons) if (b.isConnected && normalizeTitle(b.dataset.title ?? '') === name) b.href = url;
+          }
+        })
+        .catch(() => {});
+    }
+
     function scan() {
+      for (const card of document.querySelectorAll(ANY_CARD_SELECTOR)) {
+        const button = ensureWikipediaButton(card);
+        if (!button) continue;
+        const key = normalizeTitle(button.dataset.title ?? '');
+        wikiPending.set(key, [...(wikiPending.get(key) ?? []), button]);
+        wikiTimer ??= setTimeout(upgradeWikipediaLinks, 200);
+      }
+
       if (!isCollectionPage()) {
         toolbarHost.remove();
         return;
@@ -200,7 +263,7 @@ export default defineContentScript({
       offLoaded();
       stopCollectionPolling();
       toolbarHost.remove();
-      document.querySelectorAll(`.${BADGE_CLASS}`).forEach((b) => b.remove());
+      document.querySelectorAll(`.${BADGE_CLASS}, .${WIKI_CLASS}`).forEach((b) => b.remove());
     });
   },
 });
