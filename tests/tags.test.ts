@@ -36,6 +36,35 @@ describe('appels Supabase sur les étiquettes', () => {
     });
   });
 
+  it('accepte les paramètres de requête du POST (trame de Damien) et plusieurs lignes', () => {
+    const url = `${LINKS}?on_conflict=user_card_id%2Ctag_id&columns=%22user_card_id%22%2C%22tag_id%22`;
+    expect(isTagRequest('POST', url)).toBe(true);
+    const body = JSON.stringify([
+      { user_card_id: 'c1', tag_id: 't1' },
+      { user_card_id: 'c2', tag_id: 't1' },
+    ]);
+    expect(parseTagChanges('POST', url, body, null)?.add).toEqual([
+      { user_card_id: 'c1', tag_id: 't1' },
+      { user_card_id: 'c2', tag_id: 't1' },
+    ]);
+  });
+
+  it('lit les retraits avec filtres in.(…)', () => {
+    expect(parseTagChanges('DELETE', `${LINKS}?user_card_id=in.(c1,"c2")&tag_id=eq.t1`, null, null)?.remove).toEqual([
+      { user_card_id: 'c1', tag_id: 't1' },
+      { user_card_id: 'c2', tag_id: 't1' },
+    ]);
+    expect(parseTagChanges('DELETE', `${LINKS}?user_card_id=eq.c1&tag_id=in.(t1,t2)`, null, null)?.remove).toEqual([
+      { user_card_id: 'c1', tag_id: 't1' },
+      { user_card_id: 'c1', tag_id: 't2' },
+    ]);
+    expect(parseTagChanges('DELETE', `${TAGS}?id=in.(t1,t2)`, null, null)?.deleteTagIds).toEqual(['t1', 't2']);
+    // Filtre non reconnu (ex. neq.) : rien n'est retiré.
+    expect(parseTagChanges('DELETE', `${LINKS}?user_card_id=eq.c1&tag_id=neq.t1`, null, null)).toBeNull();
+    // Sans filtre sur l'exemplaire : rien.
+    expect(parseTagChanges('DELETE', `${LINKS}?tag_id=eq.t1`, null, null)).toBeNull();
+  });
+
   it('lit un retrait par filtres PostgREST', () => {
     expect(parseTagChanges('DELETE', `${LINKS}?user_card_id=eq.c1&tag_id=eq.t1`, null, null)?.remove).toEqual([
       { user_card_id: 'c1', tag_id: 't1' },

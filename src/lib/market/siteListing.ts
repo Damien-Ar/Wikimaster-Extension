@@ -139,8 +139,20 @@ const asRows = (value: unknown): Record<string, unknown>[] => {
 };
 
 const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
-/** Filtre PostgREST « eq.<valeur> ». */
-const eq = (v: string | null) => (v?.startsWith('eq.') ? v.slice(3) || null : null);
+/**
+ * Valeurs d'un filtre PostgREST : « eq.<valeur> » ou « in.(a,b,"c") ».
+ * null : pas de filtre ; [] : filtre non reconnu (on ne touche à rien).
+ */
+export function filterValues(v: string | null): string[] | null {
+  if (v === null) return null;
+  if (v.startsWith('eq.')) return v.length > 3 ? [v.slice(3)] : [];
+  const list = v.match(/^in\.\((.*)\)$/);
+  if (!list) return [];
+  return list[1]!
+    .split(',')
+    .map((x) => x.trim().replace(/^"(.*)"$/, '$1'))
+    .filter(Boolean);
+}
 
 /**
  * Traduit un appel réussi en changements d'étiquettes.
@@ -163,8 +175,13 @@ export function parseTagChanges(method: string | undefined, url: string, body: u
         if (user_card_id && tag_id) changes.add.push({ user_card_id, tag_id });
       }
     } else if (m === 'DELETE') {
-      const user_card_id = eq(target.params.get('user_card_id'));
-      if (user_card_id) changes.remove.push({ user_card_id, tag_id: eq(target.params.get('tag_id')) });
+      // Un filtre sur user_card_id est requis ; tag_id absent = toutes les étiquettes de ces exemplaires.
+      const copies = filterValues(target.params.get('user_card_id')) ?? [];
+      const tags = filterValues(target.params.get('tag_id'));
+      for (const user_card_id of copies) {
+        if (tags === null) changes.remove.push({ user_card_id, tag_id: null });
+        else for (const tag_id of tags) changes.remove.push({ user_card_id, tag_id });
+      }
     }
   } else if (target.table === 'tags') {
     if (m === 'POST' || m === 'PATCH') {
@@ -174,8 +191,7 @@ export function parseTagChanges(method: string | undefined, url: string, body: u
         if (id && name) changes.upsertTags.push({ id, name, color: str(row.color) });
       }
     } else if (m === 'DELETE') {
-      const id = eq(target.params.get('id'));
-      if (id) changes.deleteTagIds.push(id);
+      changes.deleteTagIds.push(...(filterValues(target.params.get('id')) ?? []));
     }
   }
 
