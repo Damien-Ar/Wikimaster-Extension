@@ -1,8 +1,20 @@
 <script lang="ts">
   import { loadSummary, progressLabel } from '@/lib/collection/format';
   import { collection } from './collectionJob.svelte';
+  import { duplicates } from './duplicates.svelte';
 
-  let { version, onOpen, onOpenSale }: { version: string; onOpen: () => void; onOpenSale: () => void } = $props();
+  let {
+    version,
+    onOpen,
+    onOpenSale,
+    onOpenDuplicates,
+  }: { version: string; onOpen: () => void; onOpenSale: () => void; onOpenDuplicates: () => void } = $props();
+
+  // « Voir les doublons (N) », « + » tant que toute la collection n'a pas été lue (comme le legacy).
+  const duplicatesLabel = $derived.by(() => {
+    const d = duplicates.data;
+    return d?.summary.cards ? `Voir les doublons (${d.summary.cards}${d.complete ? '' : '+'})` : 'Voir les doublons';
+  });
 
   const job = $derived(collection.status?.job ?? { state: 'idle' as const });
 </script>
@@ -24,6 +36,16 @@
   onclick={onOpenSale}
 >
   Plus chères
+</button>
+<button
+  type="button"
+  class="wm-tool-button"
+  title={duplicates.data && !duplicates.data.complete
+    ? 'Liste partielle : toute la collection n’a pas encore été lue'
+    : 'Liste des cartes possédées en plusieurs exemplaires'}
+  onclick={onOpenDuplicates}
+>
+  {duplicatesLabel}
 </button>
 {#if job.state === 'running' && job.progress.newCopies}
   <span class="wm-tools-status" data-kind="ok">{job.progress.newCopies > 1 ? `${job.progress.newCopies} nouveaux exemplaires` : '1 nouvel exemplaire'}</span>

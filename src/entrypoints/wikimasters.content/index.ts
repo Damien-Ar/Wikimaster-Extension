@@ -8,6 +8,8 @@ import CollectionModal from './CollectionModal.svelte';
 import FamiliesPage from './FamiliesPage.svelte';
 import { familiesUrl, goToFamilies, isFamiliesRoute, REFRESH_EVENT, ROUTE_EVENT } from './familiesRoute';
 import SaleModal from './SaleModal.svelte';
+import DuplicatesModal from './DuplicatesModal.svelte';
+import { refreshDuplicates } from './duplicates.svelte';
 import { onCollectionLoaded, refreshCollection, stopCollectionPolling } from './collectionJob.svelte';
 import Toolbar from './Toolbar.svelte';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
@@ -350,7 +352,7 @@ export default defineContentScript({
       modal = null;
       modalHost.remove();
     }
-    function openModal(component: typeof CollectionModal | typeof SaleModal) {
+    function openModal(component: typeof CollectionModal | typeof SaleModal | typeof DuplicatesModal) {
       if (modal) return;
       document.body.append(modalHost);
       modal = mount(component, { target: modalHost, props: { onClose: closeModal } });
@@ -382,12 +384,16 @@ export default defineContentScript({
         version: browser.runtime.getManifest().version,
         onOpen: () => openModal(CollectionModal),
         onOpenSale: () => openModal(SaleModal),
+        onOpenDuplicates: () => openModal(DuplicatesModal),
       },
     });
     // Un chargement déjà en cours (lancé avant un rechargement de page) reste suivi.
     void refreshCollection().catch(() => {});
+    // Nombre de doublons affiché sur le bouton de la barre.
+    void refreshDuplicates().catch(() => {});
     // Les cartes qui viennent d'entrer dans la base ont maintenant un prix : on redemande tout.
     const offLoaded = onCollectionLoaded(() => {
+      void refreshDuplicates().catch(() => {});
       seen = new WeakMap();
       scan();
       window.dispatchEvent(new Event(REFRESH_EVENT));

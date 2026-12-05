@@ -69,6 +69,12 @@ cette carte passe alors en tête de file (raretés de ses exemplaires, à défau
 Les défausses (`POST /api/user-cards/{id}/discard`, `POST /api/user-cards/bulk-discard` avec `{ card_ids }`) retirent les exemplaires de `copies` ;
 en cas de défausse partielle, seuls ceux que le site confirme sont retirés.
 
+## Voir les doublons
+
+Le bouton « Voir les doublons (N) » de la barre ouvre « Mes doublons » du legacy : cartes (même `card_id`) possédées en plusieurs
+exemplaires, brillants compris, triées par nombre d’exemplaires puis valeur des exemplaires en trop. « + » et « Liste partielle »
+tant que toutes les raretés n’ont pas été lues par le chargement complet.
+
 ## Prix sur le marché
 
 Sur `/marketplace`, les cartes reçoivent le même badge de prix, lu seulement dans la base (aucun chargement à l’affichage).

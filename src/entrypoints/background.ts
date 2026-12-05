@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { loadFirstCollectionPage } from '@/lib/collection/load';
 import { db } from '@/lib/db';
 import { loadCollection } from '@/lib/collection/loadAll';
+import { buildDuplicates } from '@/lib/collection/duplicates';
 import { applyPackOpening } from '@/lib/collection/packs';
 import { applyTagChanges } from '@/lib/collection/tags';
 import { recordAuctions } from '@/lib/market/auctions';
@@ -128,6 +129,8 @@ export default defineBackground(() => {
       case 'collection:load':
         startCollectionLoad(message.options);
         return reply(collectionStatus(), sendResponse, 'chargement de la collection impossible');
+      case 'collection:duplicates':
+        return reply(readLastLoads().then((lastLoads) => buildDuplicates(db, lastLoads)), sendResponse, 'doublons indisponibles');
       case 'collection:status':
         return reply(collectionStatus(), sendResponse, 'état du chargement indisponible');
       case 'prices:enqueue-collection':

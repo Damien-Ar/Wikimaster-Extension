@@ -611,3 +611,8 @@
   font-weight: 700;
 }
 
+
+/* Fenêtres sans colonne de vente (doublons) */
+.wm-ranking-sales-disabled .wm-ranking-row {
+  grid-template-columns: 34px 42px minmax(0, 1fr) auto;
+}

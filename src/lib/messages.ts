@@ -18,6 +18,8 @@ export type Request =
   | { type: 'collection:load'; options: CollectionLoadOptions }
   /** Réponse : CollectionStatus. */
   | { type: 'collection:status' }
+  /** Doublons de la collection. Réponse : Response<DuplicatesData>. */
+  | { type: 'collection:duplicates' }
   /** Met en file les prix de toute la collection. Réponse : EnqueueResponse. */
   | { type: 'prices:enqueue-collection' }
   /** Met en file des prix précis (ex. cartes affichées). Réponse : EnqueueResponse. */
