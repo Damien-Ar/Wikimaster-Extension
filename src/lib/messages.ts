@@ -1,6 +1,7 @@
 import type { CollectionLoadOptions, CollectionLoadProgress, CollectionLoadResult } from './collection/loadAll';
 import type { Rarity } from './db/schemas';
 export type { FamilyDetail, FamilySummary } from './families/families';
+export type { PullStats } from './collection/pullStats';
 import type { CatalogQuery, searchCatalog } from './cards/catalog';
 export type CatalogSearchResponse = Awaited<ReturnType<typeof searchCatalog>>;
 import type { searchMarket } from './families/market';
@@ -34,6 +35,10 @@ export type Request =
   | { type: 'sale:listed-by-site'; sale: { copy_id: string; amount: number; listing_id: string | null } }
   /** Paquet ouvert sur le site (réponse brute de /api/packs/open). Réponse : Response<PackApplyResult>. */
   | { type: 'packs:opened'; response: unknown }
+  /** Répartition des cartes tirées par rareté (panneau de /pulls). Réponse : Response<PullStats>. */
+  | { type: 'pulls:stats' }
+  /** Vide le journal des tirages. Réponse : Response<PullStats> (répartition vide). */
+  | { type: 'pulls:reset' }
   /** Étiquettes changées sur le site. Réponse : Response<TagApplyResult>. */
   | { type: 'tags:changed'; changes: TagChanges }
   /** Exemplaires défaussés sur le site. Réponse : Response<number> (exemplaires retirés). */

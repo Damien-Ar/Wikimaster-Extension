@@ -44,14 +44,14 @@ Les quatre pièces :
 
 1. **`src/entrypoints/site-hook.content.ts`**, injecté dans le monde MAIN au `document_start`. Il enveloppe `fetch` et `XMLHttpRequest` avant le code du site, lit la requête (méthode, corps) et une copie de la réponse, sans jamais les modifier ni les retarder. Il transmet ce qu'il voit par `window.postMessage`.
 2. **`src/entrypoints/wikimasters.content/`**, script de contenu du monde isolé. Il relaie les messages du hook au service worker, pose la barre d'outils, les badges de prix, le bouton Wikipédia, le lien « Familles », et monte les composants Svelte.
-3. **`src/entrypoints/background.ts`**, le service worker. Seul à écrire dans la base. Il répond aux messages typés de `src/lib/messages.ts` (`collection:*`, `prices:*`, `sale:*`, `packs:opened`, `tags:changed`, `cards:*`, `market:seen`, `families:*`), lance le chargement de la collection et fait tourner le job des prix.
-4. **`src/entrypoints/popup/`**, le popup : nombre de lignes par table, état de la file des prix (prochaines cartes et leur priorité), réglages d'affichage. Le chargement de la collection se lance depuis la barre de /collection.
+3. **`src/entrypoints/background.ts`**, le service worker. Seul à écrire dans la base. Il répond aux messages typés de `src/lib/messages.ts` (`collection:*`, `prices:*`, `sale:*`, `packs:opened`, `pulls:*`, `tags:changed`, `cards:*`, `market:seen`, `families:*`), lance le chargement de la collection et fait tourner le job des prix.
+4. **`src/entrypoints/popup/`**, le popup : nombre de lignes par table (dont « Tirages »), état de la file des prix (prochaines cartes et leur priorité), réglages d'affichage. Le chargement de la collection se lance depuis la barre de /collection.
 
 La logique est dans `src/lib/` (sans dépendance au navigateur, donc testable) : `api/` (client HTTP), `collection/`, `prices/`, `market/`, `cards/`, `families/`, `db/`.
 
 ### Règle de stockage
 
-IndexedDB ne contient que des données métier (cartes, exemplaires, prix, ventes, étiquettes, familles).
+IndexedDB ne contient que des données métier (cartes, exemplaires, prix, ventes, étiquettes, familles, tirages).
 L'état technique des jobs vit dans `chrome.storage.local` : `priceWorker` (pause, dernière requête), `collectionLastLoads` (dernier chargement réussi par rareté) et `displaySettings` (réglages d'affichage).
 
 ### Clone de la collection
@@ -66,7 +66,7 @@ La base est une copie locale de la collection, alimentée de deux façons :
 | Appel du site | Effet sur la base |
 | --- | --- |
 | `GET /api/my-collection…` (lecture par l'extension) | Exemplaires écrits dans `copies`, cartes dans `cards`, prix mis en file. |
-| `POST /api/packs/open` | Les cartes tirées rejoignent `cards`, leurs exemplaires (`user_card_id`, brillante, favori, étiquettes depuis `owned_copies`) rejoignent `copies`, leurs prix passent en file. Rejouer la même réponse ne crée pas de doublon. |
+| `POST /api/packs/open` | Les cartes tirées rejoignent `cards`, leurs exemplaires (`user_card_id`, brillante, favori, étiquettes depuis `owned_copies`) rejoignent `copies`, leurs prix passent en file, et chaque carte tirée entre dans le journal `pulls`. Rejouer la même réponse ne crée pas de doublon et ne compte pas deux fois. |
 | `POST /api/marketplace` (mise en vente dans l'interface du site) | Le `card_id` du payload est l'id de l'exemplaire : après une réponse positive, il quitte `copies` et la vente entre dans `listings`. |
 | Supabase `POST /rest/v1/user_card_tags` | Étiquette ajoutée à `copies.tags`. |
 | Supabase `DELETE /rest/v1/user_card_tags?user_card_id=eq.…&tag_id=eq.…` | Étiquette retirée de `copies.tags`. |
@@ -81,7 +81,7 @@ Les ventes lancées par le bouton de l'extension partent du monde isolé et ne p
 
 ## Base de données
 
-Base Dexie `wikimaster`, version 7 (`src/lib/db/db.ts`). Schémas Zod dans `src/lib/db/schemas.ts`. Dates en millisecondes (`Date.now()`). Raretés : `C`, `PC`, `R`, `SR`, `UR`, `L`.
+Base Dexie `wikimaster`, version 8 (`src/lib/db/db.ts`). Schémas Zod dans `src/lib/db/schemas.ts`. Dates en millisecondes (`Date.now()`). Raretés : `C`, `PC`, `R`, `SR`, `UR`, `L`.
 
 | Table | Clé | Index | Contenu |
 | --- | --- | --- | --- |
@@ -92,10 +92,11 @@ Base Dexie `wikimaster`, version 7 (`src/lib/db/db.ts`). Schémas Zod dans `src/
 | `price_queue` | `[card_id+rarity]` | `card_id`, `[priority+enqueued_at]` | Demandes de prix en attente (`priority`, `enqueued_at`, `attempts`). |
 | `listings` | `listing_id` | `card_id`, `[card_id+rarity]`, `status`, `listed_at`, `copy_id` | Mises en vente du joueur, avec l'état de l'exemplaire vendu (brillante, favori, étiquettes) pour le restaurer s'il revient invendu. |
 | `families` | `family_id` | `name`, `updated_at`, `*card_ids` | Familles : nom, `card_ids`, `cover_card_id`, dates. |
+| `pulls` | `pull_id` | `rarity`, `pulled_at` | Journal des tirages, une ligne par carte tirée : `card_id`, rareté, brillante, `pulled_at`. `pull_id` est l'id de l'exemplaire tiré (`user_card_id`, le `copy_id` de `copies`). |
 
 Comportement du site à connaître : mettre une carte en vente la retire de la collection ; si elle ne se vend pas, elle revient avec un **nouvel** id d'exemplaire (et réapparaît en tête de `sort=added`).
 
-Historique des versions : v1 `copies`, `prices`, `listings` · v2 `cards` (nom et image quittent `copies`) · v3 `prices` gagne `stats_date` et `loaded_at` · v4 `price_queue` · v5 `tags`, `copies.tags` passe aux ids · v6 `listings.copy_id` · v7 `families`.
+Historique des versions : v1 `copies`, `prices`, `listings` · v2 `cards` (nom et image quittent `copies`) · v3 `prices` gagne `stats_date` et `loaded_at` · v4 `price_queue` · v5 `tags`, `copies.tags` passe aux ids · v6 `listings.copy_id` · v7 `families` · v8 `pulls`.
 
 ## Prix
 
@@ -206,6 +207,16 @@ Lien « Familles » dans le menu du site, après « Collection ». Il ouvre sans
 - **Marché des manquantes** : panneau du legacy. « Rechercher toutes les manquantes » choisit quelques mots partagés par les titres (au moins deux cartes par mot, sinon le titre principal) et lit `GET /api/marketplace?page=…&limit=50&sort=recent&q=…`. Une enchère n'est rattachée qu'à la carte de même `card_id`. Chaque carte a aussi sa propre recherche. Les annonces restent en mémoire de l'onglet.
 
 Code : `src/lib/families/families.ts`, `src/lib/families/market.ts`, `src/lib/cards/catalog.ts`, `FamiliesPage.svelte`, `FamilyCard.svelte`, `AddCardsModal.svelte`, `MarketPanel.svelte`, `familiesRoute.ts`.
+
+### Statistiques de tirage
+
+Sur `/pulls`, le panneau « Vos statistiques » du legacy : total « N cartes », une ligne par rareté (C, PC, R, SR, UR, L) avec barre de proportion, pourcentage (0 à 1 décimale) et nombre, bouton « Réinitialiser les statistiques » (avec confirmation). Sans tirage : « Aucune carte comptée pour le moment. Ouvrez un paquet pour commencer. »
+
+- **Source** : le journal `pulls`, alimenté par l'interception de `POST /api/packs/open` (une ligne par carte tirée, clé `user_card_id`). La répartition est recomptée sur l'index `rarity` (`pulls:stats`) ; la réinitialisation vide la table (`pulls:reset`), sans toucher à la collection. Le compteur `wm_pull_stats_v1` du legacy n'est pas importé.
+- **Tirage sans id d'exemplaire** (jamais observé) : clé `pack:<packs_last_regen_at>:<packs_remaining>:<position>`, la même si la réponse est rejouée ; sans ces deux champs, le tirage n'est pas compté.
+- **Placement** : le legacy insérait le panneau après son bloc `#wm-pulls-info`, lui-même placé après le sous-titre (`<p>`) de l'en-tête « Ouvrir un paquet ». Ce bloc n'existe pas ici : le panneau se place directement après ce sous-titre (à défaut, à la fin de l'en-tête). Il se met à jour après chaque paquet ouvert (réponse du service worker à `packs:opened`) et disparaît quand on quitte /pulls.
+
+Code : `src/lib/collection/pullStats.ts`, `PullStatsPanel.svelte`, `pullStats.svelte.ts`.
 
 ## Développement
 

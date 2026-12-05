@@ -17,7 +17,7 @@
   }
 
   function readCounts() {
-    return Promise.all([db.cards.count(), db.copies.count(), db.prices.count(), db.listings.count()]);
+    return Promise.all([db.cards.count(), db.copies.count(), db.prices.count(), db.listings.count(), db.pulls.count()]);
   }
 
   const send = <T,>(request: Request) => browser.runtime.sendMessage(request) as Promise<T>;
@@ -53,12 +53,13 @@
 
   {#await counts}
     <p>Ouverture de la base…</p>
-  {:then [cards, copies, prices, listings]}
+  {:then [cards, copies, prices, listings, pulls]}
     <ul>
       <li>Cartes : {cards}</li>
       <li>Exemplaires : {copies}</li>
       <li>Prix : {prices}</li>
       <li>Ventes : {listings}</li>
+      <li>Tirages : {pulls}</li>
     </ul>
   {:catch err}
     <p class="error">Base indisponible : {err.message}</p>

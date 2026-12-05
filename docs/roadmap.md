@@ -4,8 +4,8 @@
 
 | Statut | Nombre | Fonctionnalités |
 | --- | --- | --- |
-| Fait | 11 | 1, 2, 3, 4, 5, 6, 7, 9, 22, 25, 26 |
-| À faire | 4 | 13, 15, 16, 28 |
+| Fait | 12 | 1, 2, 3, 4, 5, 6, 7, 9, 13, 22, 25, 26 |
+| À faire | 3 | 15, 16, 28 |
 | À décider | 3 | 10, 19, 20 |
 | Abandonné | 10 | 8, 11, 12, 14, 17, 18, 21, 23, 24, 27 |
 
@@ -21,6 +21,7 @@
 | 6 | Mise en vente | Depuis « Plus chères » et « Mes doublons », durée par défaut 1 h, ventes du site aussi suivies. |
 | 7 | « Voir les doublons » | Même fenêtre, plus vente et étiquettes depuis la fenêtre. |
 | 9 | Familles | Page `/collection?wm=familles` : liste, détail, ajout depuis le catalogue, prix, marché des manquantes. Partage par code non repris. |
+| 13 | Statistiques de tirage par rareté | Panneau « Vos statistiques » sur /pulls, calculé sur le journal `pulls` (une ligne par carte tirée, alimenté par `POST /api/packs/open`). Anciennes stats `wm_pull_stats_v1` non importées. |
 | 22 | Bouton Wikipédia | Bouton « W » sur toutes les pages, lien depuis `cards.wikipedia_url`. |
 | 25 | Masquer ATK / DEF | Case du popup (section « Affichage »), sur toutes les pages. |
 | 26 | Mode compact | Case du popup, pour /collection et /global-collection ; pas de bouton sur le site. |
@@ -31,12 +32,11 @@ Détails dans [extension.md](extension.md).
 
 | # | Fonctionnalité | Ce que demande le portage |
 | --- | --- | --- |
-| 13 | Statistiques de tirage par rareté | Faible. Les ouvertures de paquets sont déjà interceptées (`POST /api/packs/open`) : garder un journal des tirages et recalculer la répartition, au lieu du compteur `wm_pull_stats_v1`. |
 | 15 | Valeur des échanges | Faible. Sur /trades, prix par carte et total de chaque côté. Intercepter `GET /api/trades`, prix via la file (p1). |
 | 16 | Prévisualisation des cartes d'un échange | Faible. Mini-cartes (image, rareté, titre complet) depuis `cards`, à faire avec 15. |
 | 28 | Page « Mes enchères » avec mise rapide | Moyen. Enchères actives (`GET /api/marketplace?mine=1`), solde (`GET /api/wikibidous`), « miser le minimum » (`POST /api/marketplace/{id}/bid`, +10 %), alerte sonore. La logique pure de `my-bids-logic.js` (22 tests) peut servir de modèle. Rafraîchissement à caler sur le rythme des requêtes. |
 
-Ordre suggéré : 15 et 16 ensemble, puis 13, puis 28.
+Ordre suggéré : 15 et 16 ensemble, puis 28.
 
 Suivis techniques en attente :
 

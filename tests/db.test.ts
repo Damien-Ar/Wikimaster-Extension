@@ -17,7 +17,8 @@ describe('base WikiMasters', () => {
   });
 
   it('crée les tables avec leurs clés et index', () => {
-    expect(db.tables.map((t) => t.name).sort()).toEqual(['cards', 'copies', 'families', 'listings', 'price_queue', 'prices', 'tags']);
+    expect(db.tables.map((t) => t.name).sort()).toEqual(['cards', 'copies', 'families', 'listings', 'price_queue', 'prices', 'pulls', 'tags']);
+    expect(db.verno).toBe(8);
 
     const copies = db.table('copies').schema;
     expect(copies.primKey.name).toBe('copy_id');
@@ -30,6 +31,10 @@ describe('base WikiMasters', () => {
     expect(db.table('tags').schema.primKey.name).toBe('tag_id');
     expect(db.table('prices').schema.primKey.name).toBe('[card_id+rarity]');
     expect(db.table('listings').schema.primKey.name).toBe('listing_id');
+
+    const pulls = db.table('pulls').schema;
+    expect(pulls.primKey.name).toBe('pull_id');
+    expect(pulls.indexes.map((i) => i.name).sort()).toEqual(['pulled_at', 'rarity']);
   });
 
   it('stocke et retrouve des lignes validées par Zod', async () => {

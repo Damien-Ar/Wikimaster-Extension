@@ -71,12 +71,12 @@ describe('ajout d’un paquet à la collection', () => {
   });
 
   it('ajoute cartes et exemplaires, met les prix en file, sans doublon si la réponse revient', async () => {
-    expect(await applyPackOpening(db, pack, NOW)).toEqual({ added: 5, updated: 0, pricesQueued: 5 });
+    expect(await applyPackOpening(db, pack, NOW)).toEqual({ added: 5, updated: 0, pricesQueued: 5, pulled: 5 });
     expect(await db.cards.count()).toBe(5);
     expect(await db.copies.count()).toBe(5);
     expect(await db.price_queue.count()).toBe(5);
 
-    expect(await applyPackOpening(db, pack, NOW + 60_000)).toEqual({ added: 0, updated: 5, pricesQueued: 0 });
+    expect(await applyPackOpening(db, pack, NOW + 60_000)).toEqual({ added: 0, updated: 5, pricesQueued: 0, pulled: 0 });
     expect(await db.copies.count()).toBe(5);
     // La date d'ajout d'un exemplaire connu ne bouge pas.
     expect((await db.copies.get('89cb9394-270f-416b-ac2e-2c88c611d9a4'))?.added_at).toBe(NOW);

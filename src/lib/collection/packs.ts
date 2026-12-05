@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { WikiMasterDB } from '../db/db';
-import { raritySchema, type Card, type Copy, type Tag } from '../db/schemas';
+import { raritySchema, type Card, type Copy, type Pull, type Tag } from '../db/schemas';
 import { enqueueCollectionCopies } from '../prices/queue';
+import { recordPulls } from './pullStats';
 
 export { isPackOpening } from '../market/siteListing';
 
@@ -44,9 +45,11 @@ export const packOpeningSchema = z.object({
   cards: z.array(z.unknown()),
   owned_copies: z.array(z.unknown()).nullish(),
   packs_remaining: z.number().nullish(),
+  packs_last_regen_at: z.string().nullish(),
 });
 
-export type PackOpening = { cards: Card[]; copies: Copy[]; tags: Tag[] };
+/** pulls : une ligne par carte tirée, dans l'ordre du paquet (journal des statistiques de tirage). */
+export type PackOpening = { cards: Card[]; copies: Copy[]; tags: Tag[]; pulls: Pull[] };
 
 /** Convertit la réponse en lignes cards / copies / tags. Les entrées inattendues sont ignorées une à une. */
 export function parsePackOpening(json: unknown, now: number): PackOpening {
@@ -54,6 +57,13 @@ export function parsePackOpening(json: unknown, now: number): PackOpening {
   const cards = new Map<string, Card>();
   const copies = new Map<string, Copy>();
   const tags = new Map<string, Tag>();
+  const pulls = new Map<string, Pull>();
+  // Tirage sans id d'exemplaire (jamais vu) : clé tirée de l'état des paquets renvoyé avec la réponse,
+  // la même si la réponse est rejouée, différente d'une ouverture à l'autre. Sans cet état, il n'est pas compté.
+  const packKey =
+    body.packs_last_regen_at != null && body.packs_remaining != null
+      ? `pack:${body.packs_last_regen_at}:${body.packs_remaining}`
+      : null;
 
   const owned = new Map<string, z.infer<typeof ownedCopySchema>>();
   for (const raw of body.owned_copies ?? []) {
@@ -84,9 +94,9 @@ export function parsePackOpening(json: unknown, now: number): PackOpening {
     };
   };
 
-  for (const raw of body.cards) {
+  body.cards.forEach((raw, position) => {
     const parsed = packCardSchema.safeParse(raw);
-    if (!parsed.success) continue;
+    if (!parsed.success) return;
     const c = parsed.data;
     const card: Card = {
       card_id: c.id,
@@ -102,7 +112,12 @@ export function parsePackOpening(json: unknown, now: number): PackOpening {
     };
     cards.set(card.card_id, card);
     if (c.user_card_id) copies.set(c.user_card_id, toCopy(c.user_card_id, card));
-  }
+    const pullId = c.user_card_id ?? (packKey ? `${packKey}:${position}` : null);
+    if (pullId) {
+      const shiny = c.user_card_id ? (owned.get(c.user_card_id)?.is_shiny ?? false) : false;
+      pulls.set(pullId, { pull_id: pullId, card_id: card.card_id, rarity: card.rarity, shiny, pulled_at: now });
+    }
+  });
 
   // Anciens exemplaires des mêmes cartes cités dans owned_copies.
   for (const info of owned.values()) {
@@ -110,19 +125,22 @@ export function parsePackOpening(json: unknown, now: number): PackOpening {
     if (card && !copies.has(info.id)) copies.set(info.id, toCopy(info.id, card));
   }
 
-  return { cards: [...cards.values()], copies: [...copies.values()], tags: [...tags.values()] };
+  return { cards: [...cards.values()], copies: [...copies.values()], tags: [...tags.values()], pulls: [...pulls.values()] };
 }
 
-export type PackApplyResult = { added: number; updated: number; pricesQueued: number };
+/** pulled : tirages nouveaux dans le journal (0 si la réponse est rejouée). */
+export type PackApplyResult = { added: number; updated: number; pricesQueued: number; pulled: number };
 
 /**
- * Ajoute à la base les cartes et exemplaires d'un paquet ouvert. Idempotent : un exemplaire déjà connu
- * garde sa date d'ajout, seuls favori / brillante / étiquettes sont mis à jour.
+ * Ajoute à la base les cartes et exemplaires d'un paquet ouvert, et les cartes tirées au journal des tirages.
+ * Idempotent : un exemplaire déjà connu garde sa date d'ajout, seuls favori / brillante / étiquettes sont mis à jour ;
+ * un tirage déjà enregistré n'est pas recompté.
  */
 export async function applyPackOpening(db: WikiMasterDB, json: unknown, now: number = Date.now()): Promise<PackApplyResult> {
   const pack = parsePackOpening(json, now);
   let added = 0;
-  await db.transaction('rw', db.cards, db.copies, db.tags, async () => {
+  let pulled = 0;
+  await db.transaction('rw', [db.cards, db.copies, db.tags, db.pulls], async () => {
     const existing = await db.copies.bulkGet(pack.copies.map((c) => c.copy_id));
     const rows = pack.copies.map((copy, i) => {
       const known = existing[i];
@@ -132,8 +150,9 @@ export async function applyPackOpening(db: WikiMasterDB, json: unknown, now: num
     await db.tags.bulkPut(pack.tags);
     await db.cards.bulkPut(pack.cards);
     await db.copies.bulkPut(rows);
+    pulled = await recordPulls(db, pack.pulls);
   });
   const pricesQueued = await enqueueCollectionCopies(db, pack.copies, now);
-  return { added, updated: pack.copies.length - added, pricesQueued };
+  return { added, updated: pack.copies.length - added, pricesQueued, pulled };
 }
 

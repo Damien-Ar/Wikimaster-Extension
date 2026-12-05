@@ -122,6 +122,14 @@ Sur l’accueil, « Rechercher toutes les manquantes » fait la même recherche 
 (une fois chaque carte, avec ses familles) ; les résultats sont partagés par carte avec les panneaux des familles.
 Logique dans `src/lib/families/families.ts` et `src/lib/families/market.ts`.
 
+## Statistiques de tirage
+
+Sur `/pulls`, sous le sous-titre de l’en-tête « Ouvrir un paquet », le panneau « Vos statistiques » de l’ancienne extension :
+nombre de cartes tirées, puis pour chaque rareté (C, PC, R, SR, UR, L) une barre, le pourcentage et le nombre, et un bouton
+« Réinitialiser les statistiques ». Il est calculé sur la table `pulls`, journal des cartes tirées rempli à chaque `POST /api/packs/open`
+(une ligne par exemplaire tiré, donc une réponse rejouée ne compte pas deux fois), et se met à jour après chaque paquet.
+Les anciennes statistiques du legacy (`wm_pull_stats_v1`) ne sont pas importées. Logique dans `src/lib/collection/pullStats.ts`.
+
 ## Base de données (Dexie, base `wikimaster`)
 
 | Table      | Clé primaire        | Index                                              |
@@ -133,6 +141,7 @@ Logique dans `src/lib/families/families.ts` et `src/lib/families/market.ts`.
 | `tags`     | `tag_id`            | `name`                                             |
 | `listings` | `listing_id`        | `card_id`, `[card_id+rarity]`, `status`, `listed_at` |
 | `families` | `family_id`         | `name`, `updated_at`, `*card_ids`                  |
+| `pulls`    | `pull_id`           | `rarity`, `pulled_at`                              |
 
 `cards` contient toutes les cartes vues (possédées ou non) avec nom, image, rareté, catégorie, atk/def ; `copies` y fait référence par `card_id`, et à `tags` par les ids de ses étiquettes (`copies.tags`).
 `prices` garde, par carte et rareté, la semaine la plus récente parmi les 4 semaines complètes avant la semaine courante

@@ -131,3 +131,20 @@ export const familySchema = z.object({
   updated_at: timestamp,
 });
 export type Family = z.infer<typeof familySchema>;
+
+/**
+ * Une carte tirée à l'ouverture d'un paquet (journal des tirages, pour les statistiques par rareté).
+ * Une ligne par carte tirée : rejouer la même réponse du site ne compte pas deux fois.
+ */
+export const pullSchema = z.object({
+  /**
+   * Id de l'exemplaire tiré (user_card_id, le copy_id de copies). À défaut,
+   * « pack:<packs_last_regen_at>:<packs_remaining>:<position> », stable pour une même réponse.
+   */
+  pull_id: id,
+  card_id: id,
+  rarity: raritySchema,
+  shiny: z.boolean(),
+  pulled_at: timestamp,
+});
+export type Pull = z.infer<typeof pullSchema>;

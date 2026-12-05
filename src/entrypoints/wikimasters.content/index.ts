@@ -12,6 +12,8 @@ import DuplicatesModal from './DuplicatesModal.svelte';
 import { refreshDuplicates } from './duplicates.svelte';
 import { onCollectionLoaded, refreshCollection, stopCollectionPolling } from './collectionJob.svelte';
 import Toolbar from './Toolbar.svelte';
+import PullStatsPanel from './PullStatsPanel.svelte';
+import { refreshPullStats } from './pullStats.svelte';
 import { applyDisplay, watchDisplay } from './displaySettings';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
 import type { MarketSeenResponse, PricesForCardsResponse, Request, Response } from '@/lib/messages';
@@ -41,6 +43,8 @@ const PENDING_POLL_MS = 5000;
 const isCollectionPage = () =>
   (location.pathname === '/collection' || location.pathname.startsWith('/collection/')) && !isFamiliesRoute();
 const isMarketplacePage = () => location.pathname === '/marketplace' || location.pathname.startsWith('/marketplace/');
+/** Page d'ouverture des paquets (même test que isPullsPage du legacy). */
+const isPullsPage = () => location.pathname === '/pulls' || location.pathname.startsWith('/pulls/');
 const isAuctionPage = () => /^\/marketplace\/[0-9a-f-]{36}\/?$/i.test(location.pathname);
 /** Le prix d'une carte affichée est demandé à l'affichage seulement dans la collection ; sur le marché, à l'inspection. */
 const enqueueOnDisplay = () => isCollectionPage();
@@ -65,6 +69,24 @@ function placeToolbar(host: HTMLElement) {
   const h1 = [...document.querySelectorAll('h1')].find((el) => el.textContent?.trim() === 'Collection');
   const header = h1?.parentElement;
   if (header?.parentElement) header.insertAdjacentElement('afterend', host);
+}
+
+const PULL_STATS_ID = 'wm-pull-stats';
+
+/**
+ * Panneau « Vos statistiques » de /pulls. Le legacy le plaçait juste après son bloc #wm-pulls-info, lui-même inséré
+ * après le sous-titre de l'en-tête « Ouvrir un paquet » ; ce bloc n'existe plus, le panneau prend donc sa place.
+ */
+function placePullStats(host: HTMLElement) {
+  const h1 =
+    [...document.querySelectorAll('h1')].find((el) => el.textContent?.replace(/\s+/g, ' ').trim() === 'Ouvrir un paquet') ??
+    document.querySelector('main h1');
+  const header = h1?.parentElement;
+  if (!header) return;
+  const subtitle = [...header.children].find((el) => el.tagName === 'P');
+  if (subtitle) {
+    if (subtitle.nextElementSibling !== host) subtitle.insertAdjacentElement('afterend', host);
+  } else if (host.parentElement !== header) header.append(host);
 }
 
 /** Cartes du site sur toutes les pages (repère du legacy pour le bouton Wikipédia). */
@@ -199,7 +221,8 @@ export default defineContentScript({
         const { copy_id, amount, listing_id } = event.data;
         message = { type: 'sale:listed-by-site', sale: { copy_id, amount, listing_id } };
       } else if (isPackOpenedMessage(event.data)) {
-        message = { type: 'packs:opened', response: event.data.response };
+        packOpened(event.data.response);
+        return;
       } else if (isTagsChangedMessage(event.data)) {
         message = { type: 'tags:changed', changes: event.data.changes };
       } else if (isCardInspectedMessage(event.data)) {
@@ -218,6 +241,17 @@ export default defineContentScript({
       if (message) browser.runtime.sendMessage(message).catch((err) => console.warn('[WikiMasters] suivi du site impossible', err));
     };
     window.addEventListener('message', onPageMessage);
+
+    /** Paquet ouvert : ses cartes rejoignent la collection et le journal des tirages, puis le panneau de /pulls se met à jour. */
+    function packOpened(response: unknown) {
+      const message: Request = { type: 'packs:opened', response };
+      browser.runtime
+        .sendMessage(message)
+        .then(() => {
+          if (pullStatsPanel) return refreshPullStats();
+        })
+        .catch((err) => console.warn('[WikiMasters] suivi du site impossible', err));
+    }
 
     /** Carte inspectée : son prix passe en tête de file ; si l'extension ne la connaît pas, la page la lit d'abord. */
     function inspectCard(card_id: string, row?: unknown) {
@@ -379,6 +413,22 @@ export default defineContentScript({
       familiesPage ??= mount(FamiliesPage, { target: familiesHost });
     }
 
+    // Statistiques de tirage, seulement sur /pulls ; relues à chaque retour sur la page.
+    const pullStatsHost = document.createElement('section');
+    pullStatsHost.id = PULL_STATS_ID;
+    pullStatsHost.className = 'wm-pull-stats';
+    let pullStatsPanel: ReturnType<typeof mount> | null = null;
+    function syncPullStats() {
+      if (!isPullsPage()) {
+        if (pullStatsPanel) void unmount(pullStatsPanel);
+        pullStatsPanel = null;
+        pullStatsHost.remove();
+        return;
+      }
+      placePullStats(pullStatsHost);
+      if (pullStatsHost.isConnected) pullStatsPanel ??= mount(PullStatsPanel, { target: pullStatsHost });
+    }
+
     const toolbar = mount(Toolbar, {
       target: toolbarHost,
       props: {
@@ -437,6 +487,7 @@ export default defineContentScript({
       ensureAuctionRead();
       ensureFamiliesNav();
       syncFamiliesPage();
+      syncPullStats();
       if (isCollectionPage()) placeToolbar(toolbarHost);
       else toolbarHost.remove();
       if (!isCollectionPage() && !isMarketplacePage()) return;
@@ -486,6 +537,8 @@ export default defineContentScript({
       clearInterval(routeWatch);
       if (familiesPage) void unmount(familiesPage);
       familiesHost.remove();
+      if (pullStatsPanel) void unmount(pullStatsPanel);
+      pullStatsHost.remove();
       document.getElementById(FAMILIES_NAV_ID)?.remove();
       document.documentElement.classList.remove('wm-families-route');
       mutations.disconnect();

@@ -214,3 +214,8 @@ html.wm-hide-card-stats div[class*="fixed"][class*="inset-0"] div.grid:has(> .ca
 html.wm-hide-card-stats div[class*="fixed"][class*="inset-0"] div.grid:has(> .card-frame > div > svg.lucide-shield) {
   display: none !important;
 }
+
+/* Statistiques de tirage (legacy n° 13) : pas de cadre vide avant la première réponse du service worker. */
+.wm-pull-stats:empty {
+  display: none;
+}

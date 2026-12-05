@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { loadCollection } from '@/lib/collection/loadAll';
 import { buildDuplicates } from '@/lib/collection/duplicates';
 import { applyPackOpening } from '@/lib/collection/packs';
+import { readPullStats, resetPullStats } from '@/lib/collection/pullStats';
 import { applyTagChanges } from '@/lib/collection/tags';
 import { recordAuctions } from '@/lib/market/auctions';
 import { knownWikipediaUrls } from '@/lib/cards/wikipedia';
@@ -172,6 +173,10 @@ export default defineBackground(() => {
           sendResponse,
           'ajout du paquet impossible',
         );
+      case 'pulls:stats':
+        return reply(readPullStats(db), sendResponse, 'statistiques de tirage indisponibles');
+      case 'pulls:reset':
+        return reply(resetPullStats(db).then(() => readPullStats(db)), sendResponse, 'réinitialisation des statistiques impossible');
       case 'tags:changed':
         return reply(applyTagChanges(db, message.changes), sendResponse, 'mise à jour des étiquettes impossible');
       case 'cards:discarded':
