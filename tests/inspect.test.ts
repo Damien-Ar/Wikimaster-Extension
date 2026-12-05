@@ -45,8 +45,22 @@ describe('prix de la carte inspectée', () => {
     const copy = { card_id: CARD, shiny: false, starred: false, added_at: 0, tags: [] };
     await db.copies.bulkPut([{ ...copy, copy_id: 'c1', rarity: 'SR' }, { ...copy, copy_id: 'c2', rarity: 'L' }]);
     expect(await enqueueInspectedCard(db, CARD, NOW)).toBe(2);
-    expect(await db.price_queue.get([CARD, 'SR'])).toMatchObject({ priority: PRIORITY.visible });
+    expect(await db.price_queue.get([CARD, 'SR'])).toMatchObject({ priority: PRIORITY.inspected });
     expect(await db.price_queue.get([CARD, 'R'])).toBeUndefined();
+  });
+
+  it('passe devant les badges déjà en file, même plus anciens', async () => {
+    const { enqueuePrices } = await import('../src/lib/prices/queue');
+    await enqueuePrices(db, [{ card_id: 'badge', rarity: 'C' }], PRIORITY.visible, { now: NOW - 60_000 });
+    await enqueuePrices(db, [{ card_id: 'famille', rarity: 'C' }], 5, { now: NOW - 60_000 });
+    await enqueueInspectedCard(db, CARD, NOW);
+    const order = (await db.price_queue.orderBy('[priority+enqueued_at]').toArray()).map((q) => q.card_id);
+    expect(order).toEqual([CARD, 'badge', 'famille']);
+
+    // Une carte déjà en file comme badge remonte en tête à l'inspection.
+    await enqueueInspectedCard(db, CARD, NOW);
+    await enqueuePrices(db, [{ card_id: 'badge', rarity: 'C' }], PRIORITY.inspected, { now: NOW + 1 });
+    expect((await db.price_queue.get(['badge', 'C']))?.priority).toBe(PRIORITY.inspected);
   });
 
   it('prend la rareté du catalogue sans exemplaire, et ne redemande pas un prix à jour', async () => {

@@ -2,10 +2,15 @@ import type { WikiMasterDB } from '../db/db';
 import type { Copy, QueuedPrice, Rarity } from '../db/schemas';
 import { needsReload } from './history';
 
-/** Plus petit = plus urgent. */
+/**
+ * Plus petit = plus urgent ; à priorité égale, la demande la plus ancienne passe d'abord.
+ * Les familles ajoutent 5 pour leur page liste (FAMILY_PRICE_PRIORITY).
+ */
 export const PRIORITY = {
-  /** Prix affiché à l'écran. */
-  visible: 0,
+  /** Carte ou enchère inspectée : passe avant tout le reste. */
+  inspected: 0,
+  /** Prix affiché à l'écran (badges, page d'une famille). */
+  visible: 1,
   /** Balayage de la collection. */
   collection: 10,
 } as const;
@@ -73,5 +78,5 @@ export async function enqueueInspectedCard(db: WikiMasterDB, card_id: string, no
     const card = await db.cards.get(card_id);
     if (card) rarities.add(card.rarity);
   }
-  return enqueuePrices(db, [...rarities].map((rarity) => ({ card_id, rarity })), PRIORITY.visible, { now });
+  return enqueuePrices(db, [...rarities].map((rarity) => ({ card_id, rarity })), PRIORITY.inspected, { now });
 }

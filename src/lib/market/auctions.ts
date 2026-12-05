@@ -69,7 +69,7 @@ export async function recordAuctions(
       ? await enqueuePrices(
           db,
           seen.map((s) => ({ card_id: s.card_id, rarity: s.rarity })),
-          PRIORITY.visible,
+          PRIORITY.inspected,
           { now },
         )
       : 0;
