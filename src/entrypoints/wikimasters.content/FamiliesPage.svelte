@@ -45,6 +45,18 @@
     }
   }
 
+  // Tant que des prix sont en file, on relit la page toutes les 5 s pour afficher ceux qui arrivent.
+  const PENDING_POLL_MS = 5000;
+  const pendingPrices = $derived(familyId ? (detail?.value.pending ?? 0) : (families ?? []).reduce((n, f) => n + f.value.pending, 0));
+  $effect(() => {
+    if (!pendingPrices) return;
+    const timer = setInterval(() => void load(), PENDING_POLL_MS);
+    return () => clearInterval(timer);
+  });
+
+  const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+  const formatW = (n: number) => `${number.format(Math.round(n))} W`;
+
   onMount(() => {
     const onRoute = () => {
       const next = routeFamilyId();
@@ -178,6 +190,16 @@
                   {family.total ? `${family.owned} / ${family.total} possédée${family.owned > 1 ? 's' : ''}` : 'Famille vide'}
                 </span>
                 <span class="wm-family-progress"><span style:width={`${percent(family.owned, family.total)}%`}></span></span>
+                {#if family.total > family.owned}
+                  <span
+                    class="wm-family-card-price"
+                    title={family.value.missingUnpriced
+                      ? `${plural(family.value.missingUnpriced, 'carte manquante')} sans prix moyen (invendue ou pas encore chargée) : non comptée${family.value.missingUnpriced > 1 ? 's' : ''}.`
+                      : 'Somme des prix moyens des cartes manquantes.'}
+                  >
+                    Pour compléter : {formatW(family.value.toComplete)}{family.value.missingUnpriced ? ' +' : ''}
+                  </span>
+                {/if}
               </span>
             </button>
           {/each}
@@ -232,6 +254,26 @@
         <strong>{percent(ownedTotal, total)} %</strong>
       </div>
       <div class="wm-family-progress is-large"><span style:width={`${percent(ownedTotal, total)}%`}></span></div>
+      {#if total}
+        {@const value = detail.value}
+        <div class="wm-family-value">
+          <span title="Somme des prix moyens de toutes les cartes de la famille (une fois par carte).">
+            Valeur totale <strong>{formatW(value.total)}</strong>
+          </span>
+          {#if detail.missing}
+            <span title="Somme des prix moyens des cartes manquantes. Les cartes en vente comptent comme possédées.">
+              Coût pour compléter <strong>{formatW(value.toComplete)}</strong>
+            </span>
+          {/if}
+          {#if value.unpriced}
+            <span class="wm-family-value-note">
+              {plural(value.unpriced, 'carte')} sans prix moyen{value.missingUnpriced ? `, dont ${value.missingUnpriced} manquante${value.missingUnpriced > 1 ? 's' : ''}` : ''}{value.pending
+                ? ` • ${value.pending} prix en cours de chargement`
+                : ' (invendues sur le dernier mois)'}
+            </span>
+          {/if}
+        </div>
+      {/if}
 
       {#if actionError}
         <div class="wm-family-modal-status" data-mode="error">{actionError}</div>

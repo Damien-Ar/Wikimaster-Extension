@@ -1425,3 +1425,37 @@ html.wm-families-route main > :not(#wm-families-page) {
   outline: 2px solid rgba(192, 132, 252, 0.72);
   outline-offset: 2px;
 }
+
+/* Prix : coût pour compléter sur les tuiles, valeur de la famille sous la progression. */
+.wm-family-card-price {
+  color: rgb(196, 181, 253);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.wm-family-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 18px;
+  margin: -6px 0 18px;
+  color: var(--wm-family-muted);
+  font-size: 11px;
+}
+
+.wm-family-value strong {
+  margin-left: 4px;
+  color: var(--color-foreground);
+  font-size: 14px;
+  font-weight: 850;
+}
+
+.wm-family-value-note {
+  color: var(--wm-family-faint);
+  font-size: 10px;
+}
+
+/* Badge de prix dans une carte de famille : sous le titre, au-dessus du texte. */
+.wm-family-native-card .wm-price-badge {
+  margin: 3px 0 1px;
+}

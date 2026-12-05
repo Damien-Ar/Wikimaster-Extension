@@ -11,6 +11,7 @@ import {
   addCardsToFamily,
   createFamily,
   deleteFamily,
+  FAMILY_PRICE_PRIORITY,
   getFamilyDetail,
   listFamilies,
   removeCardFromFamily,
@@ -195,9 +196,24 @@ export default defineBackground(() => {
       case 'sale:not-owned':
         return reply(forgetCard(db, message.card_id).then(() => null), sendResponse, 'mise à jour de la collection impossible');
       case 'families:list':
-        return reply(listFamilies(db), sendResponse, 'familles indisponibles');
+        // Les prix des cartes des familles passent en file : après ceux de l'écran, avant la collection.
+        return reply(
+          listFamilies(db, { enqueue: FAMILY_PRICE_PRIORITY.list }).then((data) => {
+            runWorker();
+            return data;
+          }),
+          sendResponse,
+          'familles indisponibles',
+        );
       case 'families:detail':
-        return reply(getFamilyDetail(db, message.family_id), sendResponse, 'famille indisponible');
+        return reply(
+          getFamilyDetail(db, message.family_id, { enqueue: FAMILY_PRICE_PRIORITY.detail }).then((data) => {
+            runWorker();
+            return data;
+          }),
+          sendResponse,
+          'famille indisponible',
+        );
       case 'families:create':
         return reply(createFamily(db, message.name), sendResponse, 'création de la famille impossible');
       case 'families:rename':

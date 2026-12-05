@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Card, type WikiMasterDB } from '../src/lib/db';
 import {
   addCardsToFamily,
+  FAMILY_PRICE_PRIORITY,
   cleanFamilyName,
   createFamily,
   deleteFamily,
@@ -64,7 +65,12 @@ describe('familles', () => {
   it('crée une famille vide et la liste', async () => {
     const family = await createFamily(db, ' Paris ', { now: NOW, id: 'f1' });
     expect(family).toEqual({ family_id: 'f1', name: 'Paris', card_ids: [], cover_card_id: null, created_at: NOW, updated_at: NOW });
-    expect(await listFamilies(db)).toEqual([{ family_id: 'f1', name: 'Paris', total: 0, owned: 0, cover: null, updated_at: NOW }]);
+    expect(await listFamilies(db)).toEqual([
+      {
+        family_id: 'f1', name: 'Paris', total: 0, owned: 0, cover: null, updated_at: NOW,
+        value: { total: 0, toComplete: 0, unpriced: 0, missingUnpriced: 0, pending: 0 },
+      },
+    ]);
   });
 
   it('calcule la possession depuis la collection, sans le site', async () => {
@@ -123,5 +129,34 @@ describe('familles', () => {
     await addCardsToFamily(db, 'f1', ['louvre', 'eiffel']);
     await addCardsToFamily(db, 'f2', ['louvre']);
     expect((await db.families.where('card_ids').equals('louvre').primaryKeys()).sort()).toEqual(['f1', 'f2']);
+  });
+
+  it('calcule valeur totale et coût pour compléter, et met en file les prix manquants', async () => {
+    await createFamily(db, 'Paris', { now: NOW, id: 'f1' });
+    await addCardsToFamily(db, 'f1', ['eiffel', 'louvre', 'arc', 'etoile']);
+    const week = '2026-11-23';
+    await db.prices.bulkPut([
+      // Manquante : compte dans les deux sommes.
+      { card_id: 'eiffel', rarity: 'R', count: 3, avg: 100, min: 90, max: 120, stats_date: week, loaded_at: NOW },
+      // Possédée : seulement dans la valeur totale (une fois, malgré 2 exemplaires).
+      { card_id: 'louvre', rarity: 'R', count: 1, avg: 40, min: 40, max: 40, stats_date: week, loaded_at: NOW },
+      // Possédée mais invendue : aucune somme.
+      { card_id: 'arc', rarity: 'R', count: 0, avg: null, min: null, max: null, stats_date: null, loaded_at: NOW },
+    ]);
+    // L'étoile (en vente, rareté L) n'a pas de prix : elle passe en file à l'inspection.
+    const detail = await getFamilyDetail(db, 'f1', { enqueue: FAMILY_PRICE_PRIORITY.detail, now: NOW });
+    expect(detail?.value).toEqual({ total: 140, toComplete: 100, unpriced: 2, missingUnpriced: 0, pending: 1 });
+    expect(await db.price_queue.get(['etoile', 'L'])).toMatchObject({ priority: FAMILY_PRICE_PRIORITY.detail });
+    const eiffel = detail?.cards.find((c) => c.card.card_id === 'eiffel');
+    expect(eiffel).toMatchObject({ status: 'missing', pending: false, price: { avg: 100 } });
+    expect(detail?.cards.find((c) => c.card.card_id === 'etoile')).toMatchObject({ price: null, pending: true });
+
+    // Sans enqueue, rien n'est ajouté à la file ; la liste donne les mêmes chiffres.
+    await db.price_queue.clear();
+    const [summary] = await listFamilies(db, { now: NOW });
+    expect(summary?.value).toEqual({ total: 140, toComplete: 100, unpriced: 2, missingUnpriced: 0, pending: 0 });
+    expect(await db.price_queue.count()).toBe(0);
+    await listFamilies(db, { enqueue: FAMILY_PRICE_PRIORITY.list, now: NOW });
+    expect(await db.price_queue.get(['etoile', 'L'])).toMatchObject({ priority: FAMILY_PRICE_PRIORITY.list });
   });
 });

@@ -90,6 +90,11 @@ dans la base (`copies`, et `listings` actives pour « En vente », qui compte co
 L’ajout de cartes cherche dans le catalogue du site (`GET /api/cards?page=…&q=…&rarity=…&sort=name[&wishlist=1]`, toujours trié
 par nom, `searchHasMore` pour la page suivante) avec les filtres du site : liste de souhaits et raretés. Chaque page lue
 enregistre ses cartes dans `cards` ; la recherche part d’un clic ou d’un changement de filtre, jamais à la frappe.
+Prix : les cartes manquantes portent le badge de prix moyen de la collection ; l’en-tête d’une famille donne la valeur totale
+(somme des moyennes de toutes ses cartes, une fois par carte) et le coût pour compléter (somme des moyennes des manquantes),
+les tuiles de la liste le coût pour compléter. Une carte invendue ou sans prix chargé n’entre dans aucune somme et est signalée.
+Clé de prix : `card_id` + rareté de la carte. Ouvrir une famille met ses prix en file en priorité écran (0), la liste en priorité 5 ;
+la page se relit toutes les 5 s tant que des prix sont en attente.
 Logique dans `src/lib/families/families.ts`.
 
 ## Base de données (Dexie, base `wikimaster`)

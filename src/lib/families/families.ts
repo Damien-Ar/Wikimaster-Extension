@@ -1,10 +1,15 @@
 import type { WikiMasterDB } from '../db/db';
-import { familySchema, type Card, type Family } from '../db/schemas';
+import { familySchema, type Card, type Family, type Price, type Rarity } from '../db/schemas';
+import { enqueuePrices, PRIORITY } from '../prices/queue';
 
 /**
  * Familles : ensembles de cartes choisis par le joueur (table families).
  * La possession se calcule ici, à partir de copies et listings : aucun appel au site.
+ * Les prix viennent de prices (clé card_id + rareté de la carte) ; ceux qui manquent passent par la file commune.
  */
+
+/** Priorités de la file des prix : famille inspectée = écran ; liste des familles = après l'écran, avant la collection. */
+export const FAMILY_PRICE_PRIORITY = { detail: PRIORITY.visible, list: 5 } as const;
 
 export const FAMILY_NAME_MAX = 80;
 
@@ -21,6 +26,24 @@ export type FamilySummary = {
   owned: number;
   cover: CardPreview | null;
   updated_at: number;
+  value: FamilyValue;
+};
+
+/**
+ * Chiffres de prix d'une famille, à partir du prix moyen de chaque carte (une fois par carte, dans sa rareté).
+ * Une carte sans moyenne (invendue sur le dernier mois, ou prix pas encore chargé) n'entre dans aucune somme.
+ */
+export type FamilyValue = {
+  /** Somme des moyennes de toutes les cartes. */
+  total: number;
+  /** Somme des moyennes des cartes manquantes (les cartes en vente comptent comme possédées). */
+  toComplete: number;
+  /** Cartes sans moyenne : invendues ou pas encore chargées. */
+  unpriced: number;
+  /** Dont manquantes : le coût pour compléter les ignore. */
+  missingUnpriced: number;
+  /** Prix en file d'attente de chargement. */
+  pending: number;
 };
 
 export type FamilyCardView = {
@@ -29,6 +52,10 @@ export type FamilyCardView = {
   /** Exemplaires possédés, toutes raretés confondues. */
   copies: number;
   shiny: number;
+  /** Prix de la carte dans sa rareté ; null s'il n'a jamais été chargé. */
+  price: Price | null;
+  /** Un (re)chargement du prix est en file. */
+  pending: boolean;
 };
 
 export type FamilyDetail = {
@@ -39,6 +66,7 @@ export type FamilyDetail = {
   listed: number;
   missing: number;
   cover: CardPreview | null;
+  value: FamilyValue;
 };
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'fr');
@@ -93,11 +121,60 @@ async function cardsById(db: WikiMasterDB, ids: readonly string[]): Promise<Map<
   return new Map(cards.filter((c): c is Card => Boolean(c)).map((c) => [c.card_id, c]));
 }
 
+const priceKey = (card: Pick<Card, 'card_id' | 'rarity'>) => `${card.card_id}|${card.rarity}`;
+
+/**
+ * Prix des cartes (clé card_id + rareté de la carte) et prix en file. Avec enqueue, les prix absents
+ * ou à recharger passent d'abord en file avec cette priorité (règles de rechargement de la file).
+ */
+async function pricesOf(db: WikiMasterDB, cards: readonly Card[], { enqueue, now }: { enqueue: number | null; now: number }) {
+  const unique = [...new Map(cards.map((c) => [priceKey(c), c])).values()];
+  const pairs = unique.map((c) => [c.card_id, c.rarity] as [string, Rarity]);
+  if (enqueue !== null && pairs.length) {
+    await enqueuePrices(db, unique.map((c) => ({ card_id: c.card_id, rarity: c.rarity })), enqueue, { now });
+  }
+  const [prices, queued] = await Promise.all([db.prices.bulkGet(pairs), db.price_queue.bulkGet(pairs)]);
+  const price = new Map<string, Price>();
+  const pending = new Set<string>();
+  unique.forEach((c, i) => {
+    if (prices[i]) price.set(priceKey(c), prices[i]);
+    if (queued[i]) pending.add(priceKey(c));
+  });
+  return { price, pending };
+}
+
+/** Moyenne utilisable d'un prix, sinon null (invendue ou absente). */
+const averageOf = (price: Price | null | undefined) => (price && price.count > 0 && price.avg !== null ? price.avg : null);
+
+function familyValue(
+  cards: readonly { card: Card; status: FamilyCardStatus }[],
+  prices: Awaited<ReturnType<typeof pricesOf>>,
+): FamilyValue {
+  const value: FamilyValue = { total: 0, toComplete: 0, unpriced: 0, missingUnpriced: 0, pending: 0 };
+  for (const { card, status } of cards) {
+    const avg = averageOf(prices.price.get(priceKey(card)));
+    if (prices.pending.has(priceKey(card))) value.pending += 1;
+    if (avg === null) {
+      value.unpriced += 1;
+      if (status === 'missing') value.missingUnpriced += 1;
+      continue;
+    }
+    value.total += avg;
+    if (status === 'missing') value.toComplete += avg;
+  }
+  return value;
+}
+
 /** Toutes les familles, triées par nom, avec leur progression et leur image. */
-export async function listFamilies(db: WikiMasterDB): Promise<FamilySummary[]> {
+export async function listFamilies(
+  db: WikiMasterDB,
+  /** enqueue : priorité de mise en file des prix des cartes des familles (null : aucune). */
+  { enqueue = null, now = Date.now() }: { enqueue?: number | null; now?: number } = {},
+): Promise<FamilySummary[]> {
   const families = await db.families.toArray();
   const allIds = families.flatMap((f) => f.card_ids);
   const [cards, own] = await Promise.all([cardsById(db, allIds), ownership(db, allIds)]);
+  const prices = await pricesOf(db, [...cards.values()], { enqueue, now });
   return families
     .map((family) => {
       const known = family.card_ids.map((id) => cards.get(id)).filter((c): c is Card => Boolean(c));
@@ -109,24 +186,34 @@ export async function listFamilies(db: WikiMasterDB): Promise<FamilySummary[]> {
         owned: known.filter((c) => status(c.card_id) !== 'missing').length,
         cover: pickCover(family, known, status),
         updated_at: family.updated_at,
+        value: familyValue(
+          known.map((card) => ({ card, status: status(card.card_id) })),
+          prices,
+        ),
       };
     })
     .sort(byName);
 }
 
-/** Une famille et ses cartes ; null si elle n'existe plus. */
-export async function getFamilyDetail(db: WikiMasterDB, familyId: string): Promise<FamilyDetail | null> {
+/** Une famille et ses cartes ; null si elle n'existe plus. enqueue : priorité de mise en file de ses prix. */
+export async function getFamilyDetail(
+  db: WikiMasterDB,
+  familyId: string,
+  { enqueue = null, now = Date.now() }: { enqueue?: number | null; now?: number } = {},
+): Promise<FamilyDetail | null> {
   const family = await db.families.get(familyId);
   if (!family) return null;
   const [cards, own] = await Promise.all([cardsById(db, family.card_ids), ownership(db, family.card_ids)]);
-  const views: FamilyCardView[] = family.card_ids
-    .map((id) => cards.get(id))
-    .filter((c): c is Card => Boolean(c))
+  const known = family.card_ids.map((id) => cards.get(id)).filter((c): c is Card => Boolean(c));
+  const prices = await pricesOf(db, known, { enqueue, now });
+  const views: FamilyCardView[] = known
     .map((card) => ({
       card,
       status: statusOf(card.card_id, own),
       copies: own.copies.get(card.card_id)?.copies ?? 0,
       shiny: own.copies.get(card.card_id)?.shiny ?? 0,
+      price: prices.price.get(priceKey(card)) ?? null,
+      pending: prices.pending.has(priceKey(card)),
     }))
     .sort((a, b) => byName(a.card, b.card));
   const count = (s: FamilyCardStatus) => views.filter((v) => v.status === s).length;
@@ -137,6 +224,7 @@ export async function getFamilyDetail(db: WikiMasterDB, familyId: string): Promi
     listed: count('listed'),
     missing: count('missing'),
     cover: pickCover(family, [...cards.values()], (id) => statusOf(id, own)),
+    value: familyValue(views, prices),
   };
 }
 

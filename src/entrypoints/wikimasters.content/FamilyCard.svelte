@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { FamilyCardView } from '@/lib/families/families';
+  import { badgeView } from '@/lib/prices/display';
 
   // Carte au format des cartes du site (createCardElement de card-extras.js dans l'ancienne extension) :
   // mêmes classes que /collection, fonds de rareté et logo servis par le site.
@@ -18,6 +19,8 @@
   const rarity = $derived(card.rarity);
   const showImage = $derived(Boolean(card.image_url) && !card.hide_image);
   const stat = (value: number | null) => (value === null ? '—' : new Intl.NumberFormat('fr-FR').format(value));
+  /** Prix moyen affiché sur les cartes manquantes seulement (badge des cartes de la collection). */
+  const badge = $derived(view.status === 'missing' ? badgeView({ card_id: card.card_id, price: view.price, pending: view.pending }, Date.now()) : null);
   const copiesTitle = $derived(
     `${view.copies} exemplaire${view.copies > 1 ? 's' : ''} possédé${view.copies > 1 ? 's' : ''}` +
       (view.shiny ? `, dont ${view.shiny} brillant${view.shiny > 1 ? 's' : ''}` : ''),
@@ -83,6 +86,9 @@
     >
       {card.name}
     </h3>
+    {#if badge}
+      <div class="wm-price-badge" data-variant={badge.variant} title={badge.title}>{badge.text}</div>
+    {/if}
     {#if card.category}
       <p class="min-h-0 leading-snug text-neutral-900/90 overflow-hidden line-clamp-3 text-[9px] shrink-0">{card.category}</p>
     {/if}
