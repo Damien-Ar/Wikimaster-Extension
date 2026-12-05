@@ -103,18 +103,21 @@
     void sell(pending.row, { allowStarred: true, copy_id: pending.copy_id, stale: pending.stale });
   }
 
-  /** Ajout : sur le premier exemplaire qui ne l'a pas (ordinaires d'abord). Retrait : sur le premier qui l'a. */
+  /** Ajout ou retrait sur tous les exemplaires de la carte concernés, un appel par exemplaire. */
   async function changeTag(row: DuplicateRow, op: 'add' | 'remove', tag_id: string) {
-    const copy = row.copies_detail.find((c) => (op === 'add' ? !c.tags.includes(tag_id) : c.tags.includes(tag_id)));
-    if (!copy) return;
+    const copies = row.copies_detail.filter((c) => (op === 'add' ? !c.tags.includes(tag_id) : c.tags.includes(tag_id)));
+    if (!copies.length) return;
     tagStatus[row.card_id] = { busy: true, error: null };
-    try {
-      await tagCopy(op, copy.copy_id, tag_id);
-      copy.tags = op === 'add' ? [...copy.tags, tag_id] : copy.tags.filter((t) => t !== tag_id);
-      tagStatus[row.card_id] = { busy: false, error: null };
-    } catch (err) {
-      tagStatus[row.card_id] = { busy: false, error: err instanceof Error ? err.message : String(err) };
+    let error: string | null = null;
+    for (const copy of copies) {
+      try {
+        await tagCopy(op, copy.copy_id, tag_id);
+        copy.tags = op === 'add' ? [...copy.tags, tag_id] : copy.tags.filter((t) => t !== tag_id);
+      } catch (err) {
+        error = err instanceof Error ? err.message : String(err);
+      }
     }
+    tagStatus[row.card_id] = { busy: false, error };
   }
 </script>
 
@@ -199,8 +202,8 @@
                     <button
                       type="button"
                       class="wm-dup-tag-remove"
-                      aria-label={`Retirer « ${tag?.name ?? 'cette étiquette'} » d’un exemplaire`}
-                      title="Retirer d’un exemplaire"
+                      aria-label={`Retirer « ${tag?.name ?? 'cette étiquette'} » de tous les exemplaires`}
+                      title="Retirer de tous les exemplaires"
                       disabled={status?.busy}
                       onclick={() => changeTag(row, 'remove', tag_id)}>×</button
                     >
@@ -209,7 +212,7 @@
                 {#if data?.tags.length && row.copies_detail.length}
                   <select
                     class="wm-ranking-filter-tag wm-dup-tag-add"
-                    aria-label="Étiqueter un exemplaire"
+                    aria-label="Étiqueter tous les exemplaires"
                     disabled={status?.busy}
                     onchange={(event) => {
                       const select = event.currentTarget;
