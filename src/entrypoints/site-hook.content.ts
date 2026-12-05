@@ -5,6 +5,9 @@ import {
   type CardInspectedMessage,
   cardRowUrl,
   isFetchCardRequest,
+  isTagCopyRequest,
+  tagCopyRequestInit,
+  type TagCopyResult,
   supabaseAuthHeaders,
   SUPABASE_ORIGIN,
   type CardFetchedMessage,
@@ -100,6 +103,25 @@ export default defineContentScript({
       originalFetch(cardRowUrl(card_id), { headers: { ...supabaseHeaders, accept: 'application/json' } })
         .then((res) => (res.ok ? res.json() : null))
         .then(answer, () => answer(null));
+    });
+
+    // Étiquette posée ou retirée depuis une fenêtre de l'extension, avec la session Supabase du site.
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || event.origin !== origin || !isTagCopyRequest(event.data)) return;
+      const { request_id, op, user_card_id, tag_id } = event.data;
+      const answer = (ok: boolean, error: string | null) => {
+        const message: TagCopyResult = { source: PAGE_MESSAGE_SOURCE, type: 'tag-copy-result', request_id, ok, error };
+        window.postMessage(message, origin);
+      };
+      if (!supabaseHeaders) return answer(false, 'Session du site pas encore vue : recharge la page puis réessaie.');
+      const { url, init } = tagCopyRequestInit(op, user_card_id, tag_id, supabaseHeaders);
+      originalFetch(url, init)
+        .then(async (res) => {
+          if (res.ok) return answer(true, null);
+          const body = (await res.json().catch(() => null)) as { message?: string } | null;
+          answer(false, body?.message ?? `Supabase : HTTP ${res.status}`);
+        })
+        .catch((err: unknown) => answer(false, err instanceof Error ? err.message : String(err)));
     });
 
     window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {

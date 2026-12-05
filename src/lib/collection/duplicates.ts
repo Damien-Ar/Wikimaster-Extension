@@ -1,5 +1,5 @@
 import type { WikiMasterDB } from '../db/db';
-import { RARITIES, type Rarity } from '../db/schemas';
+import { RARITIES, type Rarity, type Tag } from '../db/schemas';
 
 /**
  * Doublons (repris de features/duplicates.js du legacy) : cartes (même card_id) possédées en plusieurs
@@ -15,6 +15,8 @@ export type DuplicateRow = {
   copies: number;
   extra_copies: number;
   shiny_copies: number;
+  /** Exemplaires, dans l'ordre de préférence pour vendre ou étiqueter : ordinaires, puis brillants, puis favoris. */
+  copies_detail: { copy_id: string; starred: boolean; shiny: boolean; tags: string[] }[];
   /** Prix moyen unitaire ; null si absent ou invendue. */
   average: number | null;
   /** Valeur des exemplaires en trop ; null sans prix. */
@@ -30,6 +32,8 @@ export type DuplicatesData = {
   complete: boolean;
   /** Date de la lecture de la collection (la plus ancienne des raretés si complète), sinon null. */
   read_at: number | null;
+  /** Étiquettes du joueur, triées par nom. */
+  tags: Tag[];
 };
 
 /** Tri du legacy : nombre d'exemplaires, puis valeur des exemplaires en trop, puis nom. */
@@ -50,14 +54,17 @@ export async function buildDuplicates(
   db: WikiMasterDB,
   lastLoads: Partial<Record<Rarity, number>> = {},
 ): Promise<DuplicatesData> {
-  const groups = new Map<string, { rarity: Rarity; copies: number; shiny: number; starred: boolean }>();
+  type Group = { rarity: Rarity; copies: number; shiny: number; starred: boolean; detail: DuplicateRow['copies_detail'] };
+  const groups = new Map<string, Group>();
   await db.copies.each((c) => {
-    const g = groups.get(c.card_id) ?? { rarity: c.rarity, copies: 0, shiny: 0, starred: false };
+    const g = groups.get(c.card_id) ?? { rarity: c.rarity, copies: 0, shiny: 0, starred: false, detail: [] };
     g.copies += 1;
     if (c.shiny) g.shiny += 1;
     if (c.starred) g.starred = true;
+    g.detail.push({ copy_id: c.copy_id, starred: c.starred, shiny: c.shiny, tags: [...c.tags] });
     groups.set(c.card_id, g);
   });
+  const rank = (c: { starred: boolean; shiny: boolean }) => (c.starred ? 2 : c.shiny ? 1 : 0);
   const ids = [...groups].filter(([, g]) => g.copies > 1).map(([id]) => id);
   const [cards, prices] = await Promise.all([
     db.cards.bulkGet(ids),
@@ -78,12 +85,14 @@ export async function buildDuplicates(
       copies: g.copies,
       extra_copies: g.copies - 1,
       shiny_copies: g.shiny,
+      copies_detail: [...g.detail].sort((a, b) => rank(a) - rank(b)),
       average,
       extra_value: average === null ? null : average * (g.copies - 1),
     };
   });
   rows.sort(byCopiesThenValue);
 
+  const tags = (await db.tags.toArray()).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   const loads = RARITIES.map((r) => lastLoads[r]).filter((t): t is number => typeof t === 'number');
   const complete = loads.length === RARITIES.length;
   return {
@@ -91,5 +100,6 @@ export async function buildDuplicates(
     summary: summarizeDuplicates(rows),
     complete,
     read_at: loads.length ? (complete ? Math.min(...loads) : Math.max(...loads)) : null,
+    tags,
   };
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { browser } from 'wxt/browser';
-  import { createListing, type ListingOutcome, type ListingProgress } from '@/lib/market/listing';
+  import { sellRow, type SellButtonState, type SellOptions } from './selling';
   import type { SaleData, SaleRow } from '@/lib/market/sale';
   import type { Request, Response } from '@/lib/messages';
 
@@ -29,8 +29,7 @@
   let tagFilter = $state('');
   let shown = $state(PAGE_SIZE);
 
-  type ButtonState = { label: string; state?: 'pending' | 'success' | 'error'; title?: string; unowned?: boolean };
-  let buttons = $state<Record<string, ButtonState>>({});
+  let buttons = $state<Record<string, SellButtonState>>({});
   let confirm = $state<{ row: SaleRow; copy_id: string; stale: string[] } | null>(null);
 
   const send = async <T,>(request: Request): Promise<T> => {
@@ -95,78 +94,19 @@
 
   const formatW = (n: number) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n)} W`;
 
-  const progressLabel: Record<ListingProgress, string> = {
-    'resolving-id': 'Recherche ID…',
-    'refreshing-id': 'ID expiré • recherche…',
-    submitting: 'Mise en vente…',
-  };
-
-  async function sell(row: SaleRow, options: { allowStarred?: boolean; copy_id?: string | null; stale?: string[] } = {}) {
-    const amount = Number(price);
-    const minutes = Number(duration);
-    if (!(amount > 0) || !(minutes > 0)) return;
-
-    buttons[row.card_id] = { label: 'Mise en vente…', state: 'pending' };
-    const outcome: ListingOutcome = await createListing(
-      {
-        card_id: row.card_id,
-        name: row.name,
-        copies: row.copies.filter((c) => !options.stale?.includes(c.copy_id)),
-        amount,
-        durationMinutes: minutes,
-        allowStarred: options.allowStarred,
-        copy_id: options.copy_id,
+  async function sell(row: SaleRow, options: SellOptions = {}) {
+    const { removed } = await sellRow(
+      row,
+      Number(price),
+      Number(duration),
+      options,
+      (state) => {
+        if (state) buttons[row.card_id] = state;
+        else delete buttons[row.card_id];
       },
-      { onProgress: (state) => (buttons[row.card_id] = { label: progressLabel[state], state: 'pending' }) },
+      (copy_id, stale) => (confirm = { row, copy_id, stale }),
     );
-    const stale = [...(options.stale ?? []), ...('stale' in outcome ? outcome.stale : [])];
-
-    switch (outcome.kind) {
-      case 'needs-starred':
-        buttons[row.card_id] = { label: 'Confirmation…', state: 'pending' };
-        confirm = { row, copy_id: outcome.copy_id, stale };
-        return;
-      case 'listed': {
-        // La collection n'est mise à jour qu'après la réponse positive du site.
-        const saved = await send({
-          type: 'sale:listed',
-          sale: { card_id: row.card_id, rarity: row.rarity, copy_id: outcome.copy_id, amount, listing_id: outcome.listing_id, stale },
-        }).then(
-          () => true,
-          () => false,
-        );
-        row.copies = row.copies.filter((c) => c.copy_id !== outcome.copy_id && !stale.includes(c.copy_id));
-        buttons[row.card_id] = {
-          label: 'En vente ✓',
-          state: 'success',
-          title: `${formatW(amount)} pendant ${minutes} min${saved ? '' : ' · collection de l’extension non mise à jour, recharge-la'}`,
-        };
-        return;
-      }
-      case 'not-owned':
-        await send({ type: 'sale:not-owned', card_id: row.card_id }).catch(() => {});
-        row.copies = [];
-        buttons[row.card_id] = { label: 'Plus possédée', state: 'success', title: 'Cette carte n’est plus dans ta collection.', unowned: true };
-        return;
-      case 'auction-limit':
-        // Rien n'a changé côté collection : on pourra réessayer après la fin d'une vente.
-        buttons[row.card_id] = {
-          label: outcome.limit ? `Limite d'enchères (${outcome.limit})` : "Limite d'enchères",
-          state: 'error',
-          title: outcome.message,
-        };
-        return;
-      case 'already-listed':
-        buttons[row.card_id] = { label: 'Déjà en vente', state: 'success', title: outcome.message };
-        return;
-      case 'error':
-        if (stale.length) row.copies = row.copies.filter((c) => !stale.includes(c.copy_id));
-        buttons[row.card_id] = {
-          label: outcome.ownershipError ? 'ID invalide — réessayer' : 'Erreur — réessayer',
-          state: 'error',
-          title: outcome.message || 'Impossible de mettre cette carte en vente.',
-        };
-    }
+    if (removed.length) row.copies = row.copies.filter((c) => !removed.includes(c.copy_id));
   }
 
   function answerStarred(confirmed: boolean) {

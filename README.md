@@ -74,6 +74,9 @@ en cas de défausse partielle, seuls ceux que le site confirme sont retirés.
 Le bouton « Voir les doublons (N) » de la barre ouvre « Mes doublons » du legacy : cartes (même `card_id`) possédées en plusieurs
 exemplaires, brillants compris, triées par nombre d’exemplaires puis valeur des exemplaires en trop. « + » et « Liste partielle »
 tant que toutes les raretés n’ont pas été lues par le chargement complet.
+Depuis la fenêtre : « Mettre en vente » un exemplaire (ordinaire, puis brillant, favori en dernier avec confirmation ; même mécanique
+que « Plus chères »), et poser / retirer une étiquette sur un exemplaire. L’étiquette part de la page avec la session Supabase du site
+(`POST` / `DELETE` sur `/rest/v1/user_card_tags`), puis la collection de l’extension est mise à jour.
 
 ## Prix sur le marché
 

@@ -51,3 +51,54 @@ describe('doublons', () => {
     expect(await buildDuplicates(db, { C: NOW })).toMatchObject({ complete: false, read_at: NOW });
   });
 });
+
+import { isTagCopyRequest, PAGE_MESSAGE_SOURCE, SUPABASE_ORIGIN, tagCopyRequestInit } from '../src/lib/market/siteListing';
+
+describe('doublons : vente et étiquettes', () => {
+  let db: WikiMasterDB;
+
+  beforeEach(async () => {
+    db = createDb(`test-${crypto.randomUUID()}`);
+    await db.open();
+    await db.cards.put(card('a', 'Alpha'));
+    await db.tags.bulkPut([
+      { tag_id: 't2', name: 'Vente', color: null, updated_at: 0 },
+      { tag_id: 't1', name: 'Échange', color: '#f00', updated_at: 0 },
+    ]);
+    await db.copies.bulkPut([
+      { ...copy('a1', 'a', { starred: true }), tags: ['t1'] },
+      copy('a2', 'a', { shiny: true }),
+      copy('a3', 'a'),
+    ]);
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it('range les exemplaires : ordinaires, brillants, puis favoris, et donne les étiquettes du joueur', async () => {
+    const data = await buildDuplicates(db);
+    expect(data.rows[0]?.copies_detail.map((c) => c.copy_id)).toEqual(['a3', 'a2', 'a1']);
+    expect(data.rows[0]?.copies_detail[2]?.tags).toEqual(['t1']);
+    expect(data.tags.map((t) => t.name)).toEqual(['Échange', 'Vente']);
+  });
+
+  it('prépare les requêtes Supabase comme celles du site', () => {
+    const auth = { apikey: 'k', authorization: 'Bearer t' };
+    const add = tagCopyRequestInit('add', 'c1', 't1', auth);
+    expect(add.url).toBe(`${SUPABASE_ORIGIN}/rest/v1/user_card_tags`);
+    expect(add.init.method).toBe('POST');
+    expect(JSON.parse(String(add.init.body))).toEqual({ user_card_id: 'c1', tag_id: 't1' });
+    expect(add.init.headers).toMatchObject({ apikey: 'k', authorization: 'Bearer t', 'content-type': 'application/json' });
+
+    const remove = tagCopyRequestInit('remove', 'c1', 't1', auth);
+    expect(remove.url).toBe(`${SUPABASE_ORIGIN}/rest/v1/user_card_tags?user_card_id=eq.c1&tag_id=eq.t1`);
+    expect(remove.init.method).toBe('DELETE');
+  });
+
+  it('valide la demande venant de l’extension', () => {
+    const ask = { source: PAGE_MESSAGE_SOURCE, type: 'tag-copy-request', request_id: 'r', op: 'add', user_card_id: 'c1', tag_id: 't1' };
+    expect(isTagCopyRequest(ask)).toBe(true);
+    expect(isTagCopyRequest({ ...ask, op: 'delete' })).toBe(false);
+  });
+});

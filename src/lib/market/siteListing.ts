@@ -367,3 +367,55 @@ export function supabaseAuthHeaders(headers: HeadersInit | undefined): Record<st
   }
   return out.apikey ? out : null;
 }
+
+/** Extension → page : poser ou retirer une étiquette sur un exemplaire, avec la session Supabase du site. */
+export type TagCopyRequest = {
+  source: typeof PAGE_MESSAGE_SOURCE;
+  type: 'tag-copy-request';
+  request_id: string;
+  op: 'add' | 'remove';
+  user_card_id: string;
+  tag_id: string;
+};
+/** Page → extension : résultat de la requête Supabase. */
+export type TagCopyResult = { source: typeof PAGE_MESSAGE_SOURCE; type: 'tag-copy-result'; request_id: string; ok: boolean; error: string | null };
+
+export function isTagCopyRequest(data: unknown): data is TagCopyRequest {
+  const msg = data as Partial<TagCopyRequest> | null;
+  return (
+    msg?.source === PAGE_MESSAGE_SOURCE &&
+    msg.type === 'tag-copy-request' &&
+    typeof msg.request_id === 'string' &&
+    (msg.op === 'add' || msg.op === 'remove') &&
+    typeof msg.user_card_id === 'string' &&
+    !!msg.user_card_id &&
+    typeof msg.tag_id === 'string' &&
+    !!msg.tag_id
+  );
+}
+
+export function isTagCopyResult(data: unknown): data is TagCopyResult {
+  const msg = data as Partial<TagCopyResult> | null;
+  return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'tag-copy-result' && typeof msg.request_id === 'string';
+}
+
+/** Requête PostgREST équivalente à celle du site : POST (ajout) ou DELETE filtré (retrait) sur user_card_tags. */
+export function tagCopyRequestInit(
+  op: 'add' | 'remove',
+  user_card_id: string,
+  tag_id: string,
+  auth: Record<string, string>,
+): { url: string; init: RequestInit } {
+  const base = `${SUPABASE_ORIGIN}/rest/v1/user_card_tags`;
+  const headers = { ...auth, accept: 'application/json', prefer: 'return=minimal' };
+  if (op === 'add') {
+    return {
+      url: base,
+      init: { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ user_card_id, tag_id }) },
+    };
+  }
+  return {
+    url: `${base}?user_card_id=eq.${encodeURIComponent(user_card_id)}&tag_id=eq.${encodeURIComponent(tag_id)}`,
+    init: { method: 'DELETE', headers },
+  };
+}
