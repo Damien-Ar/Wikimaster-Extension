@@ -23,7 +23,7 @@ import type { Rarity } from '@/lib/db/schemas';
 import type { CollectionJob, CollectionStatus, EnqueueResponse, LoadFirstPageResponse, Request } from '@/lib/messages';
 import { buildSaleData, forgetCard, forgetCopies, recordListing, recordSiteListing } from '@/lib/market/sale';
 import { pricesForShownCards } from '@/lib/prices/lookup';
-import { enqueueCollectionPrices, enqueuePrices } from '@/lib/prices/queue';
+import { enqueueCollectionPrices, enqueueInspectedCard, enqueuePrices } from '@/lib/prices/queue';
 import { INITIAL_WORKER_STATE, PriceWorker, type WorkerState } from '@/lib/prices/worker';
 
 const ALARM = 'price-worker';
@@ -192,6 +192,15 @@ export default defineBackground(() => {
           }),
           sendResponse,
           'lecture du marché impossible',
+        );
+      case 'cards:inspected':
+        return reply(
+          enqueueInspectedCard(db, message.card_id).then((enqueued) => {
+            if (enqueued) runWorker();
+            return enqueued;
+          }),
+          sendResponse,
+          'chargement du prix de la carte impossible',
         );
       case 'sale:not-owned':
         return reply(forgetCard(db, message.card_id).then(() => null), sendResponse, 'mise à jour de la collection impossible');

@@ -64,6 +64,8 @@ Le même script lit la réponse de `/api/packs/open` : les cartes tirées rejoig
 brillante / favori / étiquettes depuis `owned_copies`) rejoignent `copies`, et leurs prix passent en file. Rejouer la même réponse ne crée pas de doublon.
 Les étiquettes passent par Supabase (`/rest/v1/user_card_tags` : POST = ajout, DELETE `?user_card_id=eq.…&tag_id=eq.…` = retrait ;
 `/rest/v1/tags` : création / modification si la réponse renvoie la ligne, suppression) : `copies.tags` et `tags` suivent.
+Quand on inspecte une carte de la collection, le site lit son résumé (`GET /rest/v1/cards?select=summary&id=eq.…`) : le prix de
+cette carte passe alors en tête de file (raretés de ses exemplaires, à défaut celle du catalogue).
 Les défausses (`POST /api/user-cards/{id}/discard`, `POST /api/user-cards/bulk-discard` avec `{ card_ids }`) retirent les exemplaires de `copies` ;
 en cas de défausse partielle, seuls ceux que le site confirme sont retirés.
 

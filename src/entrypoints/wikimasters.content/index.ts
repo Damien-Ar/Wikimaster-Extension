@@ -13,6 +13,7 @@ import Toolbar from './Toolbar.svelte';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
 import type { MarketSeenResponse, PricesForCardsResponse, Request, Response } from '@/lib/messages';
 import {
+  isCardInspectedMessage,
   isCardsDiscardedMessage,
   isMarketSeenMessage,
   isPackOpenedMessage,
@@ -195,6 +196,8 @@ export default defineContentScript({
         message = { type: 'packs:opened', response: event.data.response };
       } else if (isTagsChangedMessage(event.data)) {
         message = { type: 'tags:changed', changes: event.data.changes };
+      } else if (isCardInspectedMessage(event.data)) {
+        message = { type: 'cards:inspected', card_id: event.data.card_id };
       } else if (isCardsDiscardedMessage(event.data)) {
         message = { type: 'cards:discarded', copy_ids: event.data.copy_ids };
       } else if (isMarketSeenMessage(event.data)) {

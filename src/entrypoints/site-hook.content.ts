@@ -1,6 +1,8 @@
 import {
   isListingCreation,
   isPackOpening,
+  inspectedCardId,
+  type CardInspectedMessage,
   marketRead,
   type MarketSeenMessage,
   isDiscardRequest,
@@ -23,7 +25,8 @@ import {
  * - /api/packs/open : paquet ouvert, ses cartes rejoignent la collection ;
  * - Supabase /rest/v1/user_card_tags et /rest/v1/tags : étiquettes ajoutées, retirées, créées ;
  * - POST /api/user-cards/{id}/discard et /api/user-cards/bulk-discard : exemplaires défaussés ;
- * - GET /api/marketplace et /api/marketplace/{id} : cartes vues sur le marché (et enchère inspectée).
+ * - GET /api/marketplace et /api/marketplace/{id} : cartes vues sur le marché (et enchère inspectée) ;
+ * - Supabase GET /rest/v1/cards?select=summary&id=eq.… : carte inspectée dans la collection.
  * Les ventes faites par le bouton de l'extension partent du monde isolé et ne passent pas ici.
  */
 export default defineContentScript({
@@ -71,6 +74,11 @@ export default defineContentScript({
       window.postMessage(message, origin);
     }
 
+    function reportInspected(card_id: string) {
+      const message: CardInspectedMessage = { source: PAGE_MESSAGE_SOURCE, type: 'card-inspected', card_id };
+      window.postMessage(message, origin);
+    }
+
     const originalFetch = window.fetch;
     window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
       const promise = originalFetch.call(this, input, init);
@@ -79,7 +87,14 @@ export default defineContentScript({
         const url = request ? request.url : String(input);
         const method = init?.method ?? request?.method;
         const market = marketRead(method, url, origin);
-        if (market) {
+        const inspected = inspectedCardId(method, url);
+        if (inspected) {
+          promise
+            .then((response) => {
+              if (response.ok) reportInspected(inspected);
+            })
+            .catch(() => {});
+        } else if (market) {
           promise
             .then(async (response) => {
               if (response.ok) reportMarket(market.inspect, await response.clone().json().catch(() => null));
@@ -140,7 +155,16 @@ export default defineContentScript({
       try {
         const info = meta.get(this);
         const market = info ? marketRead(info.method, info.url, origin) : null;
-        if (market) {
+        const inspected = info ? inspectedCardId(info.method, info.url) : null;
+        if (inspected) {
+          this.addEventListener(
+            'load',
+            () => {
+              if (this.status >= 200 && this.status < 300) reportInspected(inspected);
+            },
+            { once: true },
+          );
+        } else if (market) {
           this.addEventListener(
             'load',
             () => {

@@ -307,3 +307,29 @@ export function isMarketSeenMessage(data: unknown): data is MarketSeenMessage {
   const msg = data as Partial<MarketSeenMessage> | null;
   return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'market-seen' && typeof msg.inspect === 'boolean' && msg.response !== undefined;
 }
+
+/** Carte inspectée dans la collection : le site lit son résumé sur Supabase. */
+export type CardInspectedMessage = {
+  source: typeof PAGE_MESSAGE_SOURCE;
+  type: 'card-inspected';
+  card_id: string;
+};
+
+/**
+ * GET /rest/v1/cards?select=summary&id=eq.<card_id> : le site ouvre le détail d'une carte.
+ * Renvoie l'id de la carte (catalogue), sinon null. Les autres lectures de cards (recherches) sont ignorées.
+ */
+export function inspectedCardId(method: string | undefined, url: string): string | null {
+  if ((method ?? 'GET').toUpperCase() !== 'GET') return null;
+  const target = restTable(url);
+  if (target?.table !== 'cards') return null;
+  const select = target.params.get('select') ?? '';
+  if (!select.split(',').some((col) => col.trim() === 'summary')) return null;
+  const ids = filterValues(target.params.get('id'));
+  return ids?.length === 1 ? ids[0]! : null;
+}
+
+export function isCardInspectedMessage(data: unknown): data is CardInspectedMessage {
+  const msg = data as Partial<CardInspectedMessage> | null;
+  return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'card-inspected' && typeof msg.card_id === 'string' && !!msg.card_id;
+}

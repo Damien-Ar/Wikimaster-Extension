@@ -61,3 +61,17 @@ export async function enqueueCollectionPrices(db: WikiMasterDB, options?: { now?
   await db.copies.each((c) => requests.push({ card_id: c.card_id, rarity: c.rarity }));
   return enqueuePrices(db, requests, PRIORITY.collection, options);
 }
+
+/**
+ * Carte inspectée sur le site : son prix passe en tête de file, pour les raretés de ses exemplaires
+ * (à défaut, celle du catalogue). Un prix à jour n'est pas redemandé.
+ */
+export async function enqueueInspectedCard(db: WikiMasterDB, card_id: string, now = Date.now()): Promise<number> {
+  const rarities = new Set<Rarity>();
+  await db.copies.where('card_id').equals(card_id).each((c) => rarities.add(c.rarity));
+  if (!rarities.size) {
+    const card = await db.cards.get(card_id);
+    if (card) rarities.add(card.rarity);
+  }
+  return enqueuePrices(db, [...rarities].map((rarity) => ({ card_id, rarity })), PRIORITY.visible, { now });
+}
