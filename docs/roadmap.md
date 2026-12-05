@@ -1,0 +1,67 @@
+# Roadmap
+
+État au 5 décembre 2026, d'après l'[inventaire des fonctionnalités](https://claude.ai/artifact/Muq5RhFLi9XxPgzRTpRPvm) de l'ancienne extension. Les numéros sont ceux de l'inventaire et de [legacy.md](legacy.md).
+
+| Statut | Nombre | Fonctionnalités |
+| --- | --- | --- |
+| Fait | 9 | 1, 2, 3, 4, 5, 6, 7, 9, 22 |
+| À faire | 6 | 13, 15, 16, 25, 26, 28 |
+| À décider | 3 | 10, 19, 20 |
+| Abandonné | 10 | 8, 11, 12, 14, 17, 18, 21, 23, 24, 27 |
+
+## Fait
+
+| # | Fonctionnalité | Dans la nouvelle extension |
+| --- | --- | --- |
+| 1 | Prix moyens sur la collection | Badges sur /collection, file des prix partagée (p1 à l'écran). |
+| 2 | Prix d'une annonce du marché | Badges sur /marketplace, bloc « Prix moyen » sur une enchère inspectée (p0). |
+| 3 | Prix d'une carte inspectée | Interception de `GET /rest/v1/cards?select=summary`, prix en p0. |
+| 4 | « Charger les prix » | « Charger la collection » : resynchronisation `sort=added` par raretés, relecture complète en option. |
+| 5 | « Plus chères » | Même fenêtre, lue dans le clone (étiquettes, favoris, « Sans étiquette »). |
+| 6 | Mise en vente | Depuis « Plus chères » et « Mes doublons », durée par défaut 1 h, ventes du site aussi suivies. |
+| 7 | « Voir les doublons » | Même fenêtre, plus vente et étiquettes depuis la fenêtre. |
+| 9 | Familles | Page `/collection?wm=familles` : liste, détail, ajout depuis le catalogue, prix, marché des manquantes. Partage par code non repris. |
+| 22 | Bouton Wikipédia | Bouton « W » sur toutes les pages, lien depuis `cards.wikipedia_url`. |
+
+Détails dans [extension.md](extension.md).
+
+## À faire
+
+| # | Fonctionnalité | Ce que demande le portage |
+| --- | --- | --- |
+| 13 | Statistiques de tirage par rareté | Faible. Les ouvertures de paquets sont déjà interceptées (`POST /api/packs/open`) : garder un journal des tirages et recalculer la répartition, au lieu du compteur `wm_pull_stats_v1`. |
+| 15 | Valeur des échanges | Faible. Sur /trades, prix par carte et total de chaque côté. Intercepter `GET /api/trades`, prix via la file (p1). |
+| 16 | Prévisualisation des cartes d'un échange | Faible. Mini-cartes (image, rareté, titre complet) depuis `cards`, à faire avec 15. |
+| 25 | Masquer ATK / DEF | Faible. Réglage + CSS. |
+| 26 | Mode compact | Faible. Bouton Compact sur /collection et /global-collection, réglage dans `chrome.storage`. |
+| 28 | Page « Mes enchères » avec mise rapide | Moyen. Enchères actives (`GET /api/marketplace?mine=1`), solde (`GET /api/wikibidous`), « miser le minimum » (`POST /api/marketplace/{id}/bid`, +10 %), alerte sonore. La logique pure de `my-bids-logic.js` (22 tests) peut servir de modèle. Rafraîchissement à caler sur le rythme des requêtes. |
+
+Ordre suggéré : 25 et 26 (petits), puis 15 et 16 ensemble, puis 13, puis 28.
+
+Suivis techniques en attente :
+
+- Échange accepté, favori, annulation de vente : endpoints pas encore observés, donc pas interceptés. La resynchronisation les rattrape en partie.
+- Relier les étiquettes aux familles (`tag_id`), prévu par le schéma.
+
+## À décider
+
+| # | Fonctionnalité | Question |
+| --- | --- | --- |
+| 10 | Récapitulatif des prix après un paquet | Les cartes tirées et leurs prix sont déjà dans la base ; reste à décider si un écran récapitulatif sur /pulls est utile. |
+| 19 | Synchronisation par dossier local | Utile seulement pour plusieurs ordinateurs. Effort élevé si le fichier transporte la collection et les familles, moyen pour les prix et stats seuls. |
+| 20 | Prix partagés entre panneaux Atlas | N'a de sens que dans le navigateur Atlas ; la file unique du service worker évite déjà les requêtes en double entre onglets. |
+
+## Abandonné
+
+| # | Fonctionnalité |
+| --- | --- |
+| 8 | Défausse par seuil de prix |
+| 11 | « Tout ouvrir » et pause de vérification |
+| 12 | Ouverture automatique à intervalle aléatoire |
+| 14 | Bouton « Partager » pendant l'ouverture |
+| 17 | Fenêtre « Marché » : ventes, enchères, gains, suivi par lien |
+| 18 | Succès : vérifier et réclamer |
+| 21 | Design full-art / holographique et badge « Possédée » |
+| 23 | Images manquantes via Wikimedia |
+| 24 | Copier la carte comme image |
+| 27 | Son de notification |

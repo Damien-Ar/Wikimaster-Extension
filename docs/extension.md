@@ -1,0 +1,206 @@
+# La nouvelle extension WikiMasters
+
+Extension Chrome / Brave (Manifest V3) pour [wiki-masters.com](https://www.wiki-masters.com/), réécrite de zéro à partir de décembre 2026.
+Elle garde une copie locale de la collection du joueur dans IndexedDB et ajoute au site des prix, une vente rapide, les doublons et les familles.
+
+## Pile technique
+
+| Outil | Rôle |
+| --- | --- |
+| [WXT](https://wxt.dev/) 0.21 | Build, manifeste, points d'entrée, rechargement à chaud (`npm run dev` ouvre Brave avec le profil `.browser-profile/`). |
+| TypeScript | Tout le code. |
+| Svelte 5 | Popup, fenêtres (« Plus chères », « Mes doublons », chargement de la collection) et page Familles. |
+| Dexie 4 | Accès à IndexedDB (base `wikimaster`). |
+| Zod 4 | Schémas des tables et validation des réponses du site. |
+| Vitest + fake-indexeddb | Tests (`tests/*.test.ts`), base simulée en mémoire. |
+
+Permissions : `alarms` et `storage`, plus l'hôte `https://www.wiki-masters.com/*`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Page["Onglet wiki-masters.com"]
+    Site["Code du site"]
+    Hook["site-hook.content.ts<br/>(monde MAIN)"]
+    UI["wikimasters.content<br/>(monde isolé, Svelte)"]
+  end
+  SW["background.ts<br/>(service worker)"]
+  DB[("IndexedDB<br/>wikimaster")]
+  ST[("chrome.storage<br/>état des jobs")]
+  API["API du site<br/>+ Supabase"]
+
+  Site -- "fetch / XHR" --> API
+  Hook -. "observe sans modifier" .-> Site
+  Hook -- "window.postMessage" --> UI
+  UI -- "runtime.sendMessage" --> SW
+  SW --> DB
+  SW --> ST
+  SW -- "GET avec cookies,<br/>1 requête à la fois" --> API
+  UI -- "POST vente / étiquettes<br/>depuis la page" --> API
+```
+
+Les quatre pièces :
+
+1. **`src/entrypoints/site-hook.content.ts`**, injecté dans le monde MAIN au `document_start`. Il enveloppe `fetch` et `XMLHttpRequest` avant le code du site, lit la requête (méthode, corps) et une copie de la réponse, sans jamais les modifier ni les retarder. Il transmet ce qu'il voit par `window.postMessage`.
+2. **`src/entrypoints/wikimasters.content/`**, script de contenu du monde isolé. Il relaie les messages du hook au service worker, pose la barre d'outils, les badges de prix, le bouton Wikipédia, le lien « Familles », et monte les composants Svelte.
+3. **`src/entrypoints/background.ts`**, le service worker. Seul à écrire dans la base. Il répond aux messages typés de `src/lib/messages.ts` (`collection:*`, `prices:*`, `sale:*`, `packs:opened`, `tags:changed`, `cards:*`, `market:seen`, `families:*`), lance le chargement de la collection et fait tourner le job des prix.
+4. **`src/entrypoints/popup/`**, le popup : nombre de lignes par table, état de la file des prix (prochaines cartes et leur priorité), chargement de la collection.
+
+La logique est dans `src/lib/` (sans dépendance au navigateur, donc testable) : `api/` (client HTTP), `collection/`, `prices/`, `market/`, `cards/`, `families/`, `db/`.
+
+### Règle de stockage
+
+IndexedDB ne contient que des données métier (cartes, exemplaires, prix, ventes, étiquettes, familles).
+L'état technique des jobs vit dans `chrome.storage.local` : `priceWorker` (pause, dernière requête) et `collectionLastLoads` (dernier chargement réussi par rareté).
+
+### Clone de la collection
+
+La base est une copie locale de la collection, alimentée de deux façons :
+
+- **Interception** des appels que le site fait lui-même (tableau ci-dessous). La copie suit en direct ce que le joueur fait dans l'onglet.
+- **Resynchronisation** par `GET /api/my-collection?sort=added&rarity=…&page=N&stats=0`, plus récents d'abord. Ce chargement rattrape ce que l'interception ne voit pas : ventes conclues, enchères gagnées, échanges, actions faites dans un autre navigateur.
+
+## Appels du site interceptés
+
+| Appel du site | Effet sur la base |
+| --- | --- |
+| `GET /api/my-collection…` (lecture par l'extension) | Exemplaires écrits dans `copies`, cartes dans `cards`, prix mis en file. |
+| `POST /api/packs/open` | Les cartes tirées rejoignent `cards`, leurs exemplaires (`user_card_id`, brillante, favori, étiquettes depuis `owned_copies`) rejoignent `copies`, leurs prix passent en file. Rejouer la même réponse ne crée pas de doublon. |
+| `POST /api/marketplace` (mise en vente dans l'interface du site) | Le `card_id` du payload est l'id de l'exemplaire : après une réponse positive, il quitte `copies` et la vente entre dans `listings`. |
+| Supabase `POST /rest/v1/user_card_tags` | Étiquette ajoutée à `copies.tags`. |
+| Supabase `DELETE /rest/v1/user_card_tags?user_card_id=eq.…&tag_id=eq.…` | Étiquette retirée de `copies.tags`. |
+| Supabase `/rest/v1/tags` | Création ou modification (quand la réponse renvoie la ligne) et suppression dans `tags`. |
+| `POST /api/user-cards/{id}/discard`, `POST /api/user-cards/bulk-discard` `{ card_ids }` | Exemplaires retirés de `copies`. En cas de défausse partielle, seuls ceux que le site confirme. |
+| `GET /api/marketplace`, `GET /api/marketplace/{id}` | Cartes du marché enregistrées dans `cards`. L'inspection d'une enchère met son prix en file (priorité 0, rareté `snapshot_rarity`). |
+| Supabase `GET /rest/v1/cards?select=summary&id=eq.…` | Le site ouvre le détail d'une carte : son prix passe en tête de file (raretés de ses exemplaires, à défaut celle du catalogue). Si la carte est inconnue, sa ligne Supabase est lue et enregistrée. |
+
+Supabase : `cyrxjeppjqsxxjayfrur.supabase.co/rest/v1/`. Les requêtes Supabase de l'extension (étiquettes posées depuis « Mes doublons ») partent de la page avec les en-têtes d'authentification du site, gardés en mémoire seulement.
+
+Les ventes lancées par le bouton de l'extension partent du monde isolé et ne passent pas par le hook : elles mettent la base à jour elles-mêmes (`sale:listed`).
+
+## Base de données
+
+Base Dexie `wikimaster`, version 7 (`src/lib/db/db.ts`). Schémas Zod dans `src/lib/db/schemas.ts`. Dates en millisecondes (`Date.now()`). Raretés : `C`, `PC`, `R`, `SR`, `UR`, `L`.
+
+| Table | Clé | Index | Contenu |
+| --- | --- | --- | --- |
+| `cards` | `card_id` | `rarity`, `category`, `name` | Toute carte vue, possédée ou non : nom (`wikipedia_title`), rareté, image, `hide_image`, `wikipedia_url`, catégorie, atk / def. |
+| `copies` | `copy_id` | `card_id`, `[card_id+rarity]`, `added_at`, `*tags` | Un exemplaire possédé : rareté, brillante, favori (`starred`), date d'obtention, ids d'étiquettes. |
+| `tags` | `tag_id` | `name` | Étiquettes du joueur (nom, couleur). |
+| `prices` | `[card_id+rarity]` | `card_id`, `loaded_at` | `count`, `avg`, `min`, `max`, `stats_date`, `loaded_at`. |
+| `price_queue` | `[card_id+rarity]` | `card_id`, `[priority+enqueued_at]` | Demandes de prix en attente (`priority`, `enqueued_at`, `attempts`). |
+| `listings` | `listing_id` | `card_id`, `[card_id+rarity]`, `status`, `listed_at`, `copy_id` | Mises en vente du joueur, avec l'état de l'exemplaire vendu (brillante, favori, étiquettes) pour le restaurer s'il revient invendu. |
+| `families` | `family_id` | `name`, `updated_at`, `*card_ids` | Familles : nom, `card_ids`, `cover_card_id`, dates. |
+
+Comportement du site à connaître : mettre une carte en vente la retire de la collection ; si elle ne se vend pas, elle revient avec un **nouvel** id d'exemplaire (et réapparaît en tête de `sort=added`).
+
+Historique des versions : v1 `copies`, `prices`, `listings` · v2 `cards` (nom et image quittent `copies`) · v3 `prices` gagne `stats_date` et `loaded_at` · v4 `price_queue` · v5 `tags`, `copies.tags` passe aux ids · v6 `listings.copy_id` · v7 `families`.
+
+## Prix
+
+Source : `GET /api/marketplace/cards/{card_id}/price-history`, historique hebdomadaire par rareté (`by_rarity[r].weekly`). Règles dans `src/lib/prices/history.ts`.
+
+- **Semaine retenue** : la plus récente parmi les 4 semaines complètes avant la semaine courante (semaines du lundi, UTC). On en garde `count`, `avg`, `min`, `max` et `stats_date` (lundi de cette semaine).
+- **Invendue** : aucune semaine valide, donc `count = 0` et le reste à `null`.
+- Seule la rareté demandée est enregistrée. Une requête sert toutes les raretés en file pour la même carte.
+- **À jour** si `stats_date` est la semaine complète précédente. Sinon, rechargé seulement si `loaded_at` a plus de 7 jours : les rechargements s'étalent sur la semaine au lieu de tous partir le lundi, et une invendue n'est pas redemandée en boucle.
+- **Moyenne périmée** (⏳) si `stats_date` a plus de 2 semaines.
+- Clé : `card_id` + rareté. Pour une famille, la rareté de la carte (`cards.rarity`).
+
+### File des prix et priorités
+
+Toute demande de prix passe par la table `price_queue` (`src/lib/prices/queue.ts`). Plus petit = plus urgent ; à priorité égale, la plus ancienne passe d'abord. Un prix à jour n'est pas mis en file ; une demande déjà en file garde sa place et prend la priorité la plus urgente.
+
+| Priorité | Constante | Usage |
+| --- | --- | --- |
+| p0 | `PRIORITY.inspected` | Carte inspectée dans la collection, enchère inspectée sur le marché. |
+| p1 | `PRIORITY.visible` | Badges affichés à l'écran (seulement les cartes proches de l'écran), page d'une famille. |
+| p5 | `FAMILY_PRICE_PRIORITY.list` | Liste des familles. |
+| p10 | `PRIORITY.collection` | Balayage de la collection, cartes lues au chargement, paquets ouverts, « Plus chères ». |
+
+Le popup affiche les prochaines demandes avec leur priorité.
+
+### Job des prix et rythme des requêtes
+
+Un seul job du service worker (`src/lib/prices/worker.ts`) vide la file :
+
+- une requête à la fois, **3 à 5 s** d'écart (aléatoire) entre deux ;
+- sur **429** ou **403 `{ code: 'automation_limit' }`** : pause de `Retry-After`, au moins **2 min** ;
+- session absente (**401**) : pause de **5 min** ;
+- autre erreur : la demande repart en fin de file pour sa priorité, abandonnée après 3 échecs ;
+- la pause et l'heure de la dernière requête sont dans `chrome.storage.local` ; une alarme relance le job après le sommeil du service worker.
+
+Autres rythmes :
+
+| Requêtes | Rythme |
+| --- | --- |
+| Pages de collection (`/api/my-collection`) | 1 à la fois, 1 à 2 s d'écart ; limite du site : `Retry-After` ou 2 min, même page relue, 5 attentes au plus ; erreur 5xx : 3 essais ; 200 pages au plus. |
+| Recherche marché des familles (`/api/marketplace?q=…`) | 3 pages au plus par mot, 1 à 2 s d'écart, arrêt sur limite du site. |
+| Catalogue (`/api/cards`) | Une page par clic ou changement de filtre, jamais à la frappe. |
+
+## Fonctionnalités
+
+### Barre de la collection et chargement
+
+Sur `/collection`, sous l'en-tête, la barre d'action reprise du legacy (boutons « Charger la collection », « Plus chères », « Voir les doublons (N) »).
+
+« Charger la collection » ouvre la fenêtre du legacy : choix des raretés (préréglages Rares / Courantes / Toutes) et option « Relire toute la collection ». Le service worker lit `sort=added` avec un `rarity=` par rareté choisie (aucun si toutes). Sans relecture complète, il s'arrête aux exemplaires déjà connus quand « connus + nouveaux » tombe juste sur le total du site. Une lecture complète retire les exemplaires disparus (vendus, échangés). Les prix des cartes lues passent en file au fil des pages. Un chargement en cours reste suivi après un rechargement de la page.
+
+Code : `src/lib/collection/loadAll.ts`, `CollectionModal.svelte`, `collectionJob.svelte.ts`.
+
+### Badges de prix
+
+Sous le titre de chaque carte de `/collection` : moyenne de la semaine retenue (min, max et nombre de ventes en infobulle), « Invendue », ou ⏳ si la moyenne a plus de deux semaines. Les prix manquants passent en file en p1 et le badge se met à jour à leur arrivée.
+
+Code : `src/lib/prices/lookup.ts`, `src/lib/prices/display.ts`.
+
+### Plus chères et mise en vente
+
+Fenêtre « Cartes les plus chères » du legacy : cartes possédées triées par prix moyen, filtres favoris, étiquettes et « Sans étiquette », prix et durée communs (1 h par défaut), bouton « Mettre en vente » par carte.
+
+La vente part de la page (`POST /api/marketplace` `{ card_id, base_amount, duration_minutes }`) :
+
+1. exemplaire non favori d'abord, confirmation si seul un favori est disponible ;
+2. si l'id est périmé, nouvel essai avec un autre exemplaire (recherche `GET /api/my-collection?sort=rarity&q=…`, ventes en cours via `GET /api/marketplace/mine`) ;
+3. l'exemplaire vendu quitte `copies`, la vente entre dans `listings`.
+
+Code : `SaleModal.svelte`, `selling.ts`, `src/lib/market/listing.ts`, `src/lib/market/sale.ts`.
+
+### Doublons
+
+« Voir les doublons (N) » ouvre « Mes doublons » : cartes (même `card_id`) possédées en plusieurs exemplaires, brillantes comprises, triées par nombre d'exemplaires puis valeur des exemplaires en trop. « + » et « Liste partielle » tant que toutes les raretés n'ont pas été lues par un chargement complet. Depuis la fenêtre : mettre en vente un exemplaire (ordinaire, puis brillant, favori en dernier avec confirmation), poser ou retirer une étiquette sur tous les exemplaires de la carte.
+
+Code : `src/lib/collection/duplicates.ts`, `DuplicatesModal.svelte`, `tagging.ts`.
+
+### Prix sur le marché
+
+Sur `/marketplace`, les cartes reçoivent le même badge, lu seulement dans la base (aucun chargement à l'affichage). L'inspection d'une enchère met son prix en file en p0 et affiche le bloc « Prix moyen » sous le titre. Si la page a été rendue côté serveur sans appel à `/api/marketplace/{id}`, l'extension lit l'enchère elle-même, une fois.
+
+Code : `src/lib/market/auctions.ts`.
+
+### Bouton Wikipédia
+
+Sur toutes les pages, chaque carte reçoit en haut à droite le bouton « W » du legacy, qui ouvre l'article dans un nouvel onglet sans ouvrir la carte. Lien tiré de `cards.wikipedia_url` quand la carte est connue, sinon construit depuis le titre.
+
+Code : `src/lib/cards/wikipedia.ts`.
+
+### Familles
+
+Lien « Familles » dans le menu du site, après « Collection ». Il ouvre sans rechargement la page `/collection?wm=familles`, rendue par l'extension dans le `<main>` du site.
+
+- **Liste** : image, progression, coût pour compléter ; création d'une famille.
+- **Détail** (`&famille=<id>`) : filtres Toutes / Possédées / En vente / Manquantes. En mode édition : ajout et retrait de cartes, choix de l'image, renommage, suppression.
+- **Modèle** : une famille référence des cartes par `card_id`, quelle que soit la rareté de l'exemplaire possédé. La possession se calcule dans la base (`copies`, et `listings` actives pour « En vente », qui compte comme possédée), sans appel au site. Pas d'import des familles du legacy.
+- **Ajout de cartes** : recherche dans le catalogue du site `GET /api/cards?page=…&q=…&rarity=…&sort=name[&wishlist=1]`, filtres liste de souhaits et raretés comme sur le site, page suivante via `searchHasMore`. Les cartes lues sont enregistrées dans `cards`.
+- **Prix** : badge de prix moyen sur les cartes manquantes ; en-tête avec la valeur totale (somme des moyennes, une fois par carte) et le coût pour compléter (somme des moyennes des manquantes). Une carte invendue ou sans prix n'entre dans aucune somme et est signalée. Détail en p1, liste en p5 ; la page se relit toutes les 5 s tant que des prix sont en attente.
+- **Marché des manquantes** : panneau du legacy. « Rechercher toutes les manquantes » choisit quelques mots partagés par les titres (au moins deux cartes par mot, sinon le titre principal) et lit `GET /api/marketplace?page=…&limit=50&sort=recent&q=…`. Une enchère n'est rattachée qu'à la carte de même `card_id`. Chaque carte a aussi sa propre recherche. Les annonces restent en mémoire de l'onglet.
+
+Code : `src/lib/families/families.ts`, `src/lib/families/market.ts`, `src/lib/cards/catalog.ts`, `FamiliesPage.svelte`, `FamilyCard.svelte`, `AddCardsModal.svelte`, `MarketPanel.svelte`, `familiesRoute.ts`.
+
+## Développement
+
+- `npm run dev` : build, lance Brave avec l'extension et le profil persistant `.browser-profile/` (la connexion au site est gardée).
+- `npm test` : tests Vitest. `npm run check` : types (svelte-check).
+- Après un redémarrage du navigateur avec des fichiers modifiés, Brave peut relancer l'ancien service worker en cache : les nouveaux types de message restent sans réponse. Recharger l'extension (Alt+R sous `npm run dev`).
+- Les styles repris du legacy sont dans `legacy-styles.css` et `legacy-ui.css`.
