@@ -10,6 +10,9 @@ export const LOGIN_RETRY_MS = 5 * 60 * 1000;
 /** Une demande qui échoue autant de fois (erreur serveur, réponse invalide) est abandonnée. */
 export const MAX_ATTEMPTS = 3;
 
+/** Nombre de prochains prix montrés dans le popup. */
+export const NEXT_SHOWN = 3;
+
 export function priceHistoryPath(cardId: string): string {
   return `/api/marketplace/cards/${encodeURIComponent(cardId)}/price-history`;
 }
@@ -39,6 +42,8 @@ export type WorkerStatus = {
   queued: number;
   pausedUntil: number | null;
   pauseReason: string | null;
+  /** Prochains prix de la file, dans l'ordre où ils partiront. */
+  next: { card_id: string; name: string | null; rarity: string; priority: number }[];
 };
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -72,13 +77,20 @@ export class PriceWorker {
   }
 
   async status(): Promise<WorkerStatus> {
-    const [state, queued] = await Promise.all([this.deps.loadState(), this.deps.db.price_queue.count()]);
+    const { db } = this.deps;
+    const [state, queued, first] = await Promise.all([
+      this.deps.loadState(),
+      db.price_queue.count(),
+      db.price_queue.orderBy('[priority+enqueued_at]').limit(NEXT_SHOWN).toArray(),
+    ]);
+    const cards = await db.cards.bulkGet(first.map((q) => q.card_id));
     const paused = state.pausedUntil !== null && state.pausedUntil > this.now();
     return {
       state: paused ? 'paused' : this.running ? 'running' : 'idle',
       queued,
       pausedUntil: paused ? state.pausedUntil : null,
       pauseReason: paused ? state.pauseReason : null,
+      next: first.map((q, i) => ({ card_id: q.card_id, name: cards[i]?.name ?? null, rarity: q.rarity, priority: q.priority })),
     };
   }
 

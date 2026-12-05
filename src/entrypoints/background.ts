@@ -196,6 +196,7 @@ export default defineBackground(() => {
       case 'cards:inspected':
         return reply(
           enqueueInspectedCard(db, message.card_id).then((enqueued) => {
+            console.info(`[WikiMasters] carte inspectée ${message.card_id} : ${enqueued} prix mis en tête de file`);
             if (enqueued) runWorker();
             return enqueued;
           }),

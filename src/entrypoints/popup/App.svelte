@@ -55,6 +55,8 @@
     await refreshWorker();
   }
 
+  const PRIORITY_LABELS: Record<number, string> = { 0: 'inspectée', 1: 'à l’écran', 5: 'liste des familles', 10: 'collection' };
+
   const time = (ms: number) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
   function workerText(w: WorkerStatus | null): string | null {
@@ -98,6 +100,16 @@
   {#if workerText(worker)}
     <p class={worker?.state === 'paused' ? 'error' : 'ok'}>{workerText(worker)}</p>
   {/if}
+  {#if worker?.next.length}
+    <p class="next-title">Prochains prix :</p>
+    <ol class="next">
+      {#each worker.next as item (item.card_id + item.rarity)}
+        <li title={`Priorité ${item.priority} (${PRIORITY_LABELS[item.priority] ?? 'autre'})`}>
+          {item.name ?? item.card_id} · {item.rarity} · <span class="prio">p{item.priority}</span>
+        </li>
+      {/each}
+    </ol>
+  {/if}
 </main>
 
 <style>
@@ -127,6 +139,18 @@
   }
   p {
     margin: 6px 0 0;
+  }
+  .next-title {
+    margin-top: 10px;
+    font-weight: 600;
+  }
+  .next {
+    margin: 4px 0 0;
+    padding-left: 20px;
+    font-size: 12px;
+  }
+  .prio {
+    color: #6b7280;
   }
   .ok {
     color: #1b6e2a;

@@ -205,6 +205,21 @@ describe('job des prix', () => {
     expect(await db.prices.count()).toBe(3);
   });
 
+  it('montre les 3 prochains prix dans l’ordre de départ', async () => {
+    await db.cards.put({ card_id: 'card-b', name: 'Bravo', rarity: 'SR', image_url: null, hide_image: false, wikipedia_url: null, category: null, atk: null, def: null, updated_at: 0 });
+    await enqueuePrices(db, [{ card_id: 'card-a', rarity: 'C' }], PRIORITY.collection, { now: NOW });
+    await enqueuePrices(db, [{ card_id: 'card-c', rarity: 'R' }], PRIORITY.visible, { now: NOW });
+    await enqueuePrices(db, [{ card_id: 'card-d', rarity: 'R' }], PRIORITY.visible, { now: NOW + 1 });
+    await enqueuePrices(db, [{ card_id: 'card-b', rarity: 'SR' }], PRIORITY.inspected, { now: NOW + 2 });
+    const status = await makeWorker(() => json({ by_rarity: {} })).status();
+    expect(status.queued).toBe(4);
+    expect(status.next).toEqual([
+      { card_id: 'card-b', name: 'Bravo', rarity: 'SR', priority: 0 },
+      { card_id: 'card-c', name: null, rarity: 'R', priority: 1 },
+      { card_id: 'card-d', name: null, rarity: 'R', priority: 1 },
+    ]);
+  });
+
   it('respecte l’espacement d’une exécution précédente', async () => {
     state.lastRequestAt = NOW - 1000;
     await enqueuePrices(db, [{ card_id: 'card-a', rarity: 'C' }], 0, { now: NOW });
