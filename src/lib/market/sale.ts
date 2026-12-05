@@ -136,6 +136,15 @@ export async function recordSiteListing(
   return true;
 }
 
+/** Exemplaires défaussés sur le site : ils quittent la collection. Renvoie le nombre retiré. */
+export async function forgetCopies(db: WikiMasterDB, copyIds: readonly string[]): Promise<number> {
+  return db.transaction('rw', db.copies, async () => {
+    const known = (await db.copies.bulkGet([...copyIds])).filter(Boolean).length;
+    await db.copies.bulkDelete([...copyIds]);
+    return known;
+  });
+}
+
 /** Le site dit que la carte n'est plus possédée : on retire ses exemplaires. */
 export async function forgetCard(db: WikiMasterDB, card_id: string) {
   await db.copies.where('card_id').equals(card_id).delete();

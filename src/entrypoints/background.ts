@@ -7,7 +7,7 @@ import { applyTagChanges } from '@/lib/collection/tags';
 import type { CollectionLoadOptions } from '@/lib/collection/loadAll';
 import type { Rarity } from '@/lib/db/schemas';
 import type { CollectionJob, CollectionStatus, EnqueueResponse, LoadFirstPageResponse, Request } from '@/lib/messages';
-import { buildSaleData, forgetCard, recordListing, recordSiteListing } from '@/lib/market/sale';
+import { buildSaleData, forgetCard, forgetCopies, recordListing, recordSiteListing } from '@/lib/market/sale';
 import { pricesForShownCards } from '@/lib/prices/lookup';
 import { enqueueCollectionPrices, enqueuePrices } from '@/lib/prices/queue';
 import { INITIAL_WORKER_STATE, PriceWorker, type WorkerState } from '@/lib/prices/worker';
@@ -166,6 +166,8 @@ export default defineBackground(() => {
         );
       case 'tags:changed':
         return reply(applyTagChanges(db, message.changes), sendResponse, 'mise à jour des étiquettes impossible');
+      case 'cards:discarded':
+        return reply(forgetCopies(db, message.copy_ids), sendResponse, 'retrait des cartes défaussées impossible');
       case 'sale:not-owned':
         return reply(forgetCard(db, message.card_id).then(() => null), sendResponse, 'mise à jour de la collection impossible');
       case 'prices:status':

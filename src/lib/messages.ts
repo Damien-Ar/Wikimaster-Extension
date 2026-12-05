@@ -32,6 +32,8 @@ export type Request =
   | { type: 'packs:opened'; response: unknown }
   /** Étiquettes changées sur le site. Réponse : Response<TagApplyResult>. */
   | { type: 'tags:changed'; changes: TagChanges }
+  /** Exemplaires défaussés sur le site. Réponse : Response<number> (exemplaires retirés). */
+  | { type: 'cards:discarded'; copy_ids: string[] }
   /** Le site dit que la carte n'est plus possédée. Réponse : Response<null>. */
   | { type: 'sale:not-owned'; card_id: string };
 

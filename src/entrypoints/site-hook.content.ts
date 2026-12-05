@@ -1,6 +1,9 @@
 import {
   isListingCreation,
   isPackOpening,
+  isDiscardRequest,
+  parseDiscard,
+  type CardsDiscardedMessage,
   isTagRequest,
   parseTagChanges,
   type TagsChangedMessage,
@@ -16,7 +19,8 @@ import {
  * sans modifier ni la requête ni la réponse :
  * - POST /api/marketplace : mise en vente faite dans l'interface du site ;
  * - /api/packs/open : paquet ouvert, ses cartes rejoignent la collection ;
- * - Supabase /rest/v1/user_card_tags et /rest/v1/tags : étiquettes ajoutées, retirées, créées.
+ * - Supabase /rest/v1/user_card_tags et /rest/v1/tags : étiquettes ajoutées, retirées, créées ;
+ * - POST /api/user-cards/{id}/discard et /api/user-cards/bulk-discard : exemplaires défaussés.
  * Les ventes faites par le bouton de l'extension partent du monde isolé et ne passent pas ici.
  */
 export default defineContentScript({
@@ -51,6 +55,13 @@ export default defineContentScript({
       window.postMessage(message, origin);
     }
 
+    function reportDiscard(url: string, body: unknown, responseJson: unknown) {
+      const copy_ids = parseDiscard(url, origin, body, responseJson);
+      if (!copy_ids.length) return;
+      const message: CardsDiscardedMessage = { source: PAGE_MESSAGE_SOURCE, type: 'cards-discarded', copy_ids };
+      window.postMessage(message, origin);
+    }
+
     const originalFetch = window.fetch;
     window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
       const promise = originalFetch.call(this, input, init);
@@ -58,7 +69,17 @@ export default defineContentScript({
         const request = input instanceof Request ? input : null;
         const url = request ? request.url : String(input);
         const method = init?.method ?? request?.method;
-        if (isTagRequest(method, url)) {
+        if (isDiscardRequest(method, url, origin)) {
+          const bodyPromise: Promise<unknown> =
+            init?.body !== undefined ? Promise.resolve(init.body) : request ? request.clone().text() : Promise.resolve(null);
+          promise
+            .then(async (response) => {
+              if (!response.ok) return;
+              const [body, json] = await Promise.all([bodyPromise, response.clone().json().catch(() => null)]);
+              reportDiscard(url, body, json);
+            })
+            .catch(() => {});
+        } else if (isTagRequest(method, url)) {
           const bodyPromise: Promise<unknown> =
             init?.body !== undefined ? Promise.resolve(init.body) : request ? request.clone().text() : Promise.resolve(null);
           promise
@@ -102,7 +123,22 @@ export default defineContentScript({
     proto.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
       try {
         const info = meta.get(this);
-        if (info && isTagRequest(info.method, info.url)) {
+        if (info && isDiscardRequest(info.method, info.url, origin)) {
+          this.addEventListener(
+            'load',
+            () => {
+              if (this.status < 200 || this.status >= 300) return;
+              let json: unknown = null;
+              try {
+                json = JSON.parse(this.responseText);
+              } catch {
+                // réponse vide ou non JSON
+              }
+              reportDiscard(info.url, body, json);
+            },
+            { once: true },
+          );
+        } else if (info && isTagRequest(info.method, info.url)) {
           this.addEventListener(
             'load',
             () => {

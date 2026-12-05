@@ -55,7 +55,7 @@ La mise en vente part de la page du site (`POST /api/marketplace`) : exemplaire 
 est disponible, nouvel essai avec un autre exemplaire si l’identifiant est périmé. L’exemplaire vendu quitte `copies` et la vente
 entre dans `listings`. Les prix manquants passent en file à l’ouverture.
 
-## Ventes, paquets et étiquettes sur le site
+## Ventes, paquets, étiquettes et défausses sur le site
 
 Un petit script injecté dans la page (monde MAIN, `site-hook.content.ts`) observe les `POST /api/marketplace` du site
 (fetch et XHR) sans les modifier. Le `card_id` du payload est l’id de l’exemplaire : après une réponse positive, l’exemplaire
@@ -64,6 +64,8 @@ Le même script lit la réponse de `/api/packs/open` : les cartes tirées rejoig
 brillante / favori / étiquettes depuis `owned_copies`) rejoignent `copies`, et leurs prix passent en file. Rejouer la même réponse ne crée pas de doublon.
 Les étiquettes passent par Supabase (`/rest/v1/user_card_tags` : POST = ajout, DELETE `?user_card_id=eq.…&tag_id=eq.…` = retrait ;
 `/rest/v1/tags` : création / modification si la réponse renvoie la ligne, suppression) : `copies.tags` et `tags` suivent.
+Les défausses (`POST /api/user-cards/{id}/discard`, `POST /api/user-cards/bulk-discard` avec `{ card_ids }`) retirent les exemplaires de `copies` ;
+en cas de défausse partielle, seuls ceux que le site confirme sont retirés.
 
 ## Base de données (Dexie, base `wikimaster`)
 

@@ -212,3 +212,68 @@ export function isTagsChangedMessage(data: unknown): data is TagsChangedMessage 
     Array.isArray(c.deleteTagIds)
   );
 }
+
+/** Exemplaires défaussés sur le site : ils quittent la collection. */
+export type CardsDiscardedMessage = {
+  source: typeof PAGE_MESSAGE_SOURCE;
+  type: 'cards-discarded';
+  copy_ids: string[];
+};
+
+const DISCARD_ONE = /^\/api\/user-cards\/([^/]+)\/discard\/?$/;
+const DISCARD_BULK = /^\/api\/user-cards\/bulk-discard\/?$/;
+
+/** POST /api/user-cards/{id}/discard ou /api/user-cards/bulk-discard. */
+export function isDiscardRequest(method: string | undefined, url: string, origin: string): boolean {
+  if ((method ?? 'GET').toUpperCase() !== 'POST') return false;
+  try {
+    const parsed = new URL(url, origin);
+    return parsed.origin === origin && (DISCARD_ONE.test(parsed.pathname) || DISCARD_BULK.test(parsed.pathname));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Exemplaires réellement défaussés après une réponse OK.
+ * - une carte : l'id est dans l'URL ;
+ * - plusieurs : { card_ids: [...] } (ids d'exemplaires), moins ceux cités dans failed. Si le compte
+ *   discarded_count ne tombe pas juste, on ne sait pas lesquels sont partis : on ne retire rien.
+ */
+export function parseDiscard(url: string, origin: string, body: unknown, response: unknown): string[] {
+  let pathname: string;
+  try {
+    pathname = new URL(url, origin).pathname;
+  } catch {
+    return [];
+  }
+  const one = pathname.match(DISCARD_ONE);
+  if (one) return [decodeURIComponent(one[1]!)];
+  if (!DISCARD_BULK.test(pathname)) return [];
+
+  const payload = asRows(body)[0];
+  const requested = Array.isArray(payload?.card_ids) ? payload.card_ids.filter((id): id is string => typeof id === 'string' && !!id) : [];
+  const res = (response && typeof response === 'object' ? response : {}) as { discarded_count?: unknown; failed?: unknown };
+  const failedIds = new Set<string>();
+  let unknownFailures = false;
+  for (const item of Array.isArray(res.failed) ? res.failed : []) {
+    const row = item as Record<string, unknown> | string;
+    const id = typeof row === 'string' ? row : str(row?.card_id) ?? str(row?.user_card_id) ?? str(row?.id);
+    if (id) failedIds.add(id);
+    else unknownFailures = true;
+  }
+  const discarded = [...new Set(requested)].filter((id) => !failedIds.has(id));
+  const count = typeof res.discarded_count === 'number' ? res.discarded_count : null;
+  if (unknownFailures || (count !== null && count !== discarded.length)) return [];
+  return discarded;
+}
+
+export function isCardsDiscardedMessage(data: unknown): data is CardsDiscardedMessage {
+  const msg = data as Partial<CardsDiscardedMessage> | null;
+  return (
+    msg?.source === PAGE_MESSAGE_SOURCE &&
+    msg.type === 'cards-discarded' &&
+    Array.isArray(msg.copy_ids) &&
+    msg.copy_ids.every((id) => typeof id === 'string' && !!id)
+  );
+}
