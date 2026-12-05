@@ -129,6 +129,14 @@ describe('chargement complet de la collection', () => {
     expect(result.saved).toBe(1);
   });
 
+  it('lit au-delà de 200 pages (collection de 237 pages)', async () => {
+    const rows = Array.from({ length: 237 * PAGE }, (_, i) => entry(i));
+    const site = fakeSite(rows);
+    const result = await loadCollection(db, { rarities: ['R'], fullReload: true }, deps(site.fetchImpl));
+    expect(result).toMatchObject({ loadedPages: 237, totalPages: 237, saved: 237 * PAGE, reachedEnd: true });
+    expect(await db.copies.count()).toBe(237 * PAGE);
+  });
+
   it('refuse une sélection vide', async () => {
     await expect(loadCollection(db, { rarities: [], fullReload: false })).rejects.toThrow(/au moins une rareté/);
   });

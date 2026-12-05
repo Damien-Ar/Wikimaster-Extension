@@ -135,7 +135,7 @@ Autres rythmes :
 
 | Requêtes | Rythme |
 | --- | --- |
-| Pages de collection (`/api/my-collection`) | 1 à la fois, 1 à 2 s d'écart ; limite du site : `Retry-After` ou 2 min, même page relue, 5 attentes au plus ; erreur 5xx : 3 essais ; 200 pages au plus. |
+| Pages de collection (`/api/my-collection`) | 1 à la fois, 1 à 2 s d'écart ; limite du site : `Retry-After` ou 2 min, même page relue, 5 attentes au plus ; erreur 5xx : 3 essais ; s'arrête à la dernière page annoncée par le site, ou sur une page courte ou vide. |
 | Recherche marché des familles (`/api/marketplace?q=…`) | 3 pages au plus par mot, 1 à 2 s d'écart, arrêt sur limite du site. |
 | Catalogue (`/api/cards`) | Une page par clic ou changement de filtre, jamais à la frappe. |
 

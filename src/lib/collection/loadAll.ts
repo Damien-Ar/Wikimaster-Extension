@@ -7,7 +7,6 @@ import { collectionPagePath, parseCollectionPage } from './api';
 /** Espacement entre deux pages (règle de l'ancienne extension). */
 export const PAGE_GAP_MIN_MS = 1000;
 export const PAGE_GAP_MAX_MS = 2000;
-export const MAX_PAGES = 200;
 /** Attentes de suite sur une limite du site avant d'abandonner. */
 export const MAX_RATE_LIMIT_WAITS = 5;
 /** Essais d'une page sur erreur serveur (5xx). */
@@ -116,7 +115,8 @@ export async function loadCollection(
   let reachedEnd = false;
   let pricesQueued = 0;
 
-  for (let page = 0; page < MAX_PAGES; page++) {
+  // Pas de limite de pages : la lecture s'arrête à la dernière page annoncée par le site, ou sur une page courte ou vide.
+  for (let page = 0; ; page++) {
     if (page > 0) await sleep(gap());
     const parsed = parseCollectionPage(await fetchPage(page), now());
     const rows = parsed.copies.length + parsed.rejected.length;
