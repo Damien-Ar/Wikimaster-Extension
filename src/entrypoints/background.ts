@@ -195,8 +195,17 @@ export default defineBackground(() => {
         );
       case 'cards:inspected':
         return reply(
-          enqueueInspectedCard(db, message.card_id).then((enqueued) => {
-            console.info(`[WikiMasters] carte inspectée ${message.card_id} : ${enqueued} prix mis en tête de file`);
+          enqueueInspectedCard(db, message.card_id).then(async (enqueued) => {
+            // Diagnostic : pourquoi rien n'a été mis en file (carte inconnue, prix jugé à jour…).
+            const [card, prices, copies] = await Promise.all([
+              db.cards.get(message.card_id),
+              db.prices.where('card_id').equals(message.card_id).toArray(),
+              db.copies.where('card_id').equals(message.card_id).count(),
+            ]);
+            console.info(
+              `[WikiMasters] carte inspectée ${card?.name ?? message.card_id} : ${enqueued} prix mis en tête de file`,
+              { card_id: message.card_id, connue: !!card, exemplaires: copies, prix: prices },
+            );
             if (enqueued) runWorker();
             return enqueued;
           }),

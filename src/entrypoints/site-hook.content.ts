@@ -75,6 +75,7 @@ export default defineContentScript({
     }
 
     function reportInspected(card_id: string) {
+      console.debug('[WikiMasters] inspection de carte repérée', card_id);
       const message: CardInspectedMessage = { source: PAGE_MESSAGE_SOURCE, type: 'card-inspected', card_id };
       window.postMessage(message, origin);
     }
