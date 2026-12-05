@@ -195,3 +195,22 @@
   padding: 1px 6px;
   font-size: 11px;
 }
+
+/* Mode compact (legacy n° 26) : cartes réduites sur /collection et /global-collection. */
+html.wm-compact-mode main div[class*="glow-"]:has(h3) {
+  zoom: 0.76;
+}
+
+/* Masquer ATK / DEF (legacy n° 25) : valeurs des cartes (icônes épées et bouclier) et bloc de la fiche. */
+html.wm-hide-card-stats div[class*="glow-"] div:has(> svg.lucide-swords),
+html.wm-hide-card-stats div[class*="glow-"] div:has(> svg.lucide-shield) {
+  visibility: hidden !important;
+}
+html.wm-hide-card-stats div[class*="glow-"] div:has(> div > svg.lucide-swords),
+html.wm-hide-card-stats div[class*="glow-"] div:has(> div > svg.lucide-shield) {
+  border-top-color: transparent !important;
+}
+html.wm-hide-card-stats div[class*="fixed"][class*="inset-0"] div.grid:has(> .card-frame > div > svg.lucide-swords),
+html.wm-hide-card-stats div[class*="fixed"][class*="inset-0"] div.grid:has(> .card-frame > div > svg.lucide-shield) {
+  display: none !important;
+}

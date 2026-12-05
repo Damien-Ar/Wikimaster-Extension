@@ -12,6 +12,7 @@ import DuplicatesModal from './DuplicatesModal.svelte';
 import { refreshDuplicates } from './duplicates.svelte';
 import { onCollectionLoaded, refreshCollection, stopCollectionPolling } from './collectionJob.svelte';
 import Toolbar from './Toolbar.svelte';
+import { applyDisplay, watchDisplay } from './displaySettings';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
 import type { MarketSeenResponse, PricesForCardsResponse, Request, Response } from '@/lib/messages';
 import {
@@ -451,6 +452,9 @@ export default defineContentScript({
       }
     }
 
+    // Masquer ATK / DEF et mode compact : réglages lus dans chrome.storage, suivis en direct.
+    const offDisplay = watchDisplay();
+
     const mutations = new MutationObserver(() => scan());
     mutations.observe(document.body, { childList: true, subtree: true, characterData: true });
     scan();
@@ -459,6 +463,7 @@ export default defineContentScript({
     let lastHref = location.href;
     const onRoute = () => {
       lastHref = location.href;
+      applyDisplay();
       scan();
     };
     window.addEventListener(ROUTE_EVENT, onRoute);
@@ -489,6 +494,7 @@ export default defineContentScript({
       void unmount(toolbar);
       closeModal();
       offLoaded();
+      offDisplay();
       stopCollectionPolling();
       toolbarHost.remove();
       document.querySelectorAll(`.${BADGE_CLASS}, .${WIKI_CLASS}, #wm-marketplace-average`).forEach((b) => b.remove());

@@ -90,6 +90,13 @@ du legacy sous le titre ; si le site n’a pas fait l’appel, l’extension lit
 Sur toutes les pages du site, chaque carte reçoit en haut à droite le bouton « W » de l’ancienne extension, qui ouvre l’article
 dans un nouvel onglet sans ouvrir la carte. Le lien vient de `cards.wikipedia_url` quand la carte est connue, sinon du titre.
 
+## Masquer ATK / DEF et mode compact
+
+Section « Affichage » du popup, réglages gardés dans `chrome.storage.local` (`displaySettings`) et appliqués tout de suite dans les onglets ouverts.
+
+- **Masquer ATK / DEF** : cache l'attaque et la défense sur toutes les cartes du site et dans leur fiche.
+- **Mode compact** : réduit les cartes de /collection et /global-collection.
+
 ## Familles
 
 Le menu du site reçoit un lien « Familles » après « Collection ». Il ouvre, sans recharger le site, la page

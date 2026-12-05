@@ -3,6 +3,7 @@
   import { browser } from 'wxt/browser';
   import { collectionResultText } from '@/lib/collection/format';
   import { db } from '@/lib/db';
+  import { DEFAULT_SETTINGS, readSettings, updateSettings, type Settings } from '@/lib/settings';
   import type { EnqueueResponse, LoadFirstPageResponse, Request, WorkerStatus } from '@/lib/messages';
 
   let counts = $state(readCounts());
@@ -11,6 +12,13 @@
   let worker = $state<WorkerStatus | null>(null);
   let priceMessage = $state<{ kind: 'ok' | 'error'; text: string } | null>(null);
   let now = $state(Date.now());
+  let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
+
+  // Réglages d'affichage : appliqués en direct dans les onglets du site (storage.onChanged).
+  readSettings(browser.storage.local).then((s) => (settings = s));
+  async function setSetting(key: keyof Settings, value: boolean) {
+    settings = await updateSettings(browser.storage.local, { [key]: value });
+  }
 
   function readCounts() {
     return Promise.all([db.cards.count(), db.copies.count(), db.prices.count(), db.listings.count()]);
@@ -100,6 +108,18 @@
   {#if workerText(worker)}
     <p class={worker?.state === 'paused' ? 'error' : 'ok'}>{workerText(worker)}</p>
   {/if}
+  <fieldset class="settings">
+    <legend>Affichage</legend>
+    <label title="Masque les valeurs d’attaque et de défense sur les cartes et dans leur fiche.">
+      <input type="checkbox" checked={settings.hideCardStats} onchange={(e) => setSetting('hideCardStats', e.currentTarget.checked)} />
+      Masquer ATK / DEF
+    </label>
+    <label title="Réduit la taille des cartes de la collection et de la collection globale.">
+      <input type="checkbox" checked={settings.compactMode} onchange={(e) => setSetting('compactMode', e.currentTarget.checked)} />
+      Mode compact
+    </label>
+  </fieldset>
+
   {#if worker?.next.length}
     <p class="next-title">Prochains prix :</p>
     <ol class="next">
@@ -139,6 +159,23 @@
   }
   p {
     margin: 6px 0 0;
+  }
+  .settings {
+    margin: 12px 0 0;
+    padding: 6px 10px 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+  }
+  .settings legend {
+    padding: 0 4px;
+    font-weight: 600;
+  }
+  .settings label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    cursor: pointer;
   }
   .next-title {
     margin-top: 10px;

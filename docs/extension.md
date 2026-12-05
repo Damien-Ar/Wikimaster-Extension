@@ -45,14 +45,14 @@ Les quatre pièces :
 1. **`src/entrypoints/site-hook.content.ts`**, injecté dans le monde MAIN au `document_start`. Il enveloppe `fetch` et `XMLHttpRequest` avant le code du site, lit la requête (méthode, corps) et une copie de la réponse, sans jamais les modifier ni les retarder. Il transmet ce qu'il voit par `window.postMessage`.
 2. **`src/entrypoints/wikimasters.content/`**, script de contenu du monde isolé. Il relaie les messages du hook au service worker, pose la barre d'outils, les badges de prix, le bouton Wikipédia, le lien « Familles », et monte les composants Svelte.
 3. **`src/entrypoints/background.ts`**, le service worker. Seul à écrire dans la base. Il répond aux messages typés de `src/lib/messages.ts` (`collection:*`, `prices:*`, `sale:*`, `packs:opened`, `tags:changed`, `cards:*`, `market:seen`, `families:*`), lance le chargement de la collection et fait tourner le job des prix.
-4. **`src/entrypoints/popup/`**, le popup : nombre de lignes par table, état de la file des prix (prochaines cartes et leur priorité), chargement de la collection.
+4. **`src/entrypoints/popup/`**, le popup : nombre de lignes par table, état de la file des prix (prochaines cartes et leur priorité), chargement de la collection, réglages d'affichage.
 
 La logique est dans `src/lib/` (sans dépendance au navigateur, donc testable) : `api/` (client HTTP), `collection/`, `prices/`, `market/`, `cards/`, `families/`, `db/`.
 
 ### Règle de stockage
 
 IndexedDB ne contient que des données métier (cartes, exemplaires, prix, ventes, étiquettes, familles).
-L'état technique des jobs vit dans `chrome.storage.local` : `priceWorker` (pause, dernière requête) et `collectionLastLoads` (dernier chargement réussi par rareté).
+L'état technique des jobs vit dans `chrome.storage.local` : `priceWorker` (pause, dernière requête), `collectionLastLoads` (dernier chargement réussi par rareté) et `displaySettings` (réglages d'affichage).
 
 ### Clone de la collection
 
@@ -184,6 +184,15 @@ Code : `src/lib/market/auctions.ts`.
 Sur toutes les pages, chaque carte reçoit en haut à droite le bouton « W » du legacy, qui ouvre l'article dans un nouvel onglet sans ouvrir la carte. Lien tiré de `cards.wikipedia_url` quand la carte est connue, sinon construit depuis le titre.
 
 Code : `src/lib/cards/wikipedia.ts`.
+
+### Masquer ATK / DEF et mode compact
+
+Réglages de la section « Affichage » du popup, dans `chrome.storage.local` (`displaySettings`, désactivés par défaut). Le script de contenu les lit au démarrage et suit `storage.onChanged`, donc un changement s'applique dans tous les onglets sans recharger.
+
+- **Masquer ATK / DEF** : classe `wm-hide-card-stats` sur `<html>`, sur toutes les pages. Le CSS du legacy cache les blocs qui contiennent les icônes épées et bouclier (`svg.lucide-swords`, `svg.lucide-shield`), sur les cartes et dans la fiche.
+- **Mode compact** : classe `wm-compact-mode` sur /collection et /global-collection (pas sur la page Familles), cartes à `zoom: 0.76`. Réglage du popup seulement : pas de bouton « Compact » sur le site, contrairement au legacy (retiré à la demande de Damien).
+
+Code : `src/lib/settings.ts`, `displaySettings.ts`, `style.css`.
 
 ### Familles
 
