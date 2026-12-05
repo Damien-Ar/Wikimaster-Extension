@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
-import type { Card, Copy, Listing, Price, QueuedPrice, Rarity, Tag } from './schemas';
+import type { Card, Copy, Family, Listing, Price, QueuedPrice, Rarity, Tag } from './schemas';
 
 export const DB_NAME = 'wikimaster';
 
@@ -10,6 +10,7 @@ export type WikiMasterDB = Dexie & {
   listings: EntityTable<Listing, 'listing_id'>;
   price_queue: Table<QueuedPrice, [string, Rarity]>;
   tags: EntityTable<Tag, 'tag_id'>;
+  families: EntityTable<Family, 'family_id'>;
 };
 
 /**
@@ -77,6 +78,9 @@ export function createDb(name: string = DB_NAME): WikiMasterDB {
 
   // v6 : listings garde copy_id (indexé) et l'état de l'exemplaire vendu.
   db.version(6).stores({ listings: 'listing_id, card_id, [card_id+rarity], status, listed_at, copy_id' });
+
+  // v7 : familles ; *card_ids répond à « dans quelles familles est cette carte ? ».
+  db.version(7).stores({ families: 'family_id, name, updated_at, *card_ids' });
   return db;
 }
 

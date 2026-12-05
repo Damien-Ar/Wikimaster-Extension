@@ -1,6 +1,7 @@
 import type { LoadResult } from './collection/load';
 import type { CollectionLoadOptions, CollectionLoadProgress, CollectionLoadResult } from './collection/loadAll';
 import type { Rarity } from './db/schemas';
+export type { CardSearchResult, FamilyDetail, FamilySummary } from './families/families';
 import type { recordListing } from './market/sale';
 import type { recordAuctions } from './market/auctions';
 import type { TagChanges } from './market/siteListing';
@@ -40,7 +41,25 @@ export type Request =
   /** Réponse du marché lue sur le site. Réponse : Response<ReturnType<typeof recordAuctions>>. */
   | { type: 'market:seen'; inspect: boolean; response: unknown }
   /** Le site dit que la carte n'est plus possédée. Réponse : Response<null>. */
-  | { type: 'sale:not-owned'; card_id: string };
+  | { type: 'sale:not-owned'; card_id: string }
+  /** Réponse : Response<FamilySummary[]>. */
+  | { type: 'families:list' }
+  /** Réponse : Response<FamilyDetail | null>. */
+  | { type: 'families:detail'; family_id: string }
+  /** Réponse : Response<Family>. */
+  | { type: 'families:create'; name: string }
+  /** Réponse : Response<null>. */
+  | { type: 'families:rename'; family_id: string; name: string }
+  /** Réponse : Response<null>. */
+  | { type: 'families:delete'; family_id: string }
+  /** Réponse : Response<number> (cartes ajoutées). */
+  | { type: 'families:add-cards'; family_id: string; card_ids: string[] }
+  /** Réponse : Response<boolean>. */
+  | { type: 'families:remove-card'; family_id: string; card_id: string }
+  /** card_id null : image automatique. Réponse : Response<null>. */
+  | { type: 'families:set-cover'; family_id: string; card_id: string | null }
+  /** Cartes connues de l'extension dont le nom contient query. Réponse : Response<CardSearchResult[]>. */
+  | { type: 'cards:search'; query: string; family_id: string | null };
 
 export type Response<T> = { ok: true; data: T } | { ok: false; error: string };
 

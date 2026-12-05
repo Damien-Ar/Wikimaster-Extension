@@ -1,9 +1,12 @@
 import './style.css';
 import './legacy-styles.css';
 import './legacy-ui.css';
+import './families.css';
 import { mount, unmount } from 'svelte';
 import { browser } from 'wxt/browser';
 import CollectionModal from './CollectionModal.svelte';
+import FamiliesPage from './FamiliesPage.svelte';
+import { familiesUrl, goToFamilies, isFamiliesRoute, REFRESH_EVENT, ROUTE_EVENT } from './familiesRoute';
 import SaleModal from './SaleModal.svelte';
 import { onCollectionLoaded, refreshCollection, stopCollectionPolling } from './collectionJob.svelte';
 import Toolbar from './Toolbar.svelte';
@@ -86,6 +89,44 @@ function ensureWikipediaButton(card: Element): HTMLAnchorElement | null {
   button.href = url;
   button.setAttribute('aria-label', `Ouvrir Wikipédia : ${title}`);
   return button;
+}
+
+const FAMILIES_NAV_ID = 'wm-families-nav';
+const FAMILIES_PAGE_ID = 'wm-families-page';
+const FAMILIES_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+  'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="2"></rect>' +
+  '<rect x="14" y="4" width="7" height="7" rx="2"></rect><rect x="3" y="14" width="7" height="7" rx="2"></rect>' +
+  '<rect x="14" y="14" width="7" height="7" rx="2"></rect></svg>';
+
+/** Lien « Familles » dans le menu du site, après « Collection » (comme l'ancienne extension). */
+function ensureFamiliesNav() {
+  let link = document.getElementById(FAMILIES_NAV_ID) as HTMLAnchorElement | null;
+  if (!link) {
+    const anchor = document.querySelector('nav a[href="/collection"]') ?? document.querySelector('nav a[href="/global-collection"]');
+    if (!anchor?.parentElement) return;
+    link = document.createElement('a');
+    link.id = FAMILIES_NAV_ID;
+    link.href = familiesUrl();
+    link.className = 'wm-family-nav flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200';
+    const icon = document.createElement('span');
+    icon.className = 'wm-family-nav-icon';
+    icon.innerHTML = FAMILIES_ICON;
+    const label = document.createElement('span');
+    label.textContent = 'Familles';
+    link.append(icon, label);
+    // Clic simple : la page s'ouvre sans recharger le site ; clic du milieu ou Ctrl : nouvel onglet.
+    link.addEventListener('click', (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      goToFamilies(null);
+    });
+    anchor.insertAdjacentElement('afterend', link);
+  }
+  const active = isFamiliesRoute();
+  link.classList.toggle('is-active', active);
+  if (active) link.setAttribute('aria-current', 'page');
+  else link.removeAttribute('aria-current');
 }
 
 /** Bloc « Prix moyen » sous le titre d'une enchère (legacy : #wm-marketplace-average). */
@@ -282,6 +323,26 @@ export default defineContentScript({
       modal = mount(component, { target: modalHost, props: { onClose: closeModal } });
     }
 
+    // Page Familles, rendue dans le <main> du site ; le reste du <main> est masqué par families.css.
+    const familiesHost = document.createElement('section');
+    familiesHost.id = FAMILIES_PAGE_ID;
+    familiesHost.className = 'wm-family-page';
+    let familiesPage: ReturnType<typeof mount> | null = null;
+    function syncFamiliesPage() {
+      const active = isFamiliesRoute();
+      document.documentElement.classList.toggle('wm-families-route', active);
+      if (!active) {
+        if (familiesPage) void unmount(familiesPage);
+        familiesPage = null;
+        familiesHost.remove();
+        return;
+      }
+      const main = document.querySelector('main');
+      if (!main) return;
+      if (familiesHost.parentElement !== main) main.append(familiesHost);
+      familiesPage ??= mount(FamiliesPage, { target: familiesHost });
+    }
+
     const toolbar = mount(Toolbar, {
       target: toolbarHost,
       props: {
@@ -296,6 +357,7 @@ export default defineContentScript({
     const offLoaded = onCollectionLoaded(() => {
       seen = new WeakMap();
       scan();
+      window.dispatchEvent(new Event(REFRESH_EVENT));
     });
 
     // Liens connus du site (cards.wikipedia_url) : ils remplacent le lien construit depuis le titre.
@@ -333,6 +395,8 @@ export default defineContentScript({
       }
 
       ensureAuctionRead();
+      ensureFamiliesNav();
+      syncFamiliesPage();
       if (isCollectionPage()) placeToolbar(toolbarHost);
       else toolbarHost.remove();
       if (!isCollectionPage() && !isMarketplacePage()) return;
@@ -352,6 +416,18 @@ export default defineContentScript({
     mutations.observe(document.body, { childList: true, subtree: true, characterData: true });
     scan();
 
+    // Changements d'adresse sans changement du DOM (lien Familles, retour arrière, lien du site vers la page masquée).
+    let lastHref = location.href;
+    const onRoute = () => {
+      lastHref = location.href;
+      scan();
+    };
+    window.addEventListener(ROUTE_EVENT, onRoute);
+    window.addEventListener('popstate', onRoute);
+    const routeWatch = ctx.setInterval(() => {
+      if (location.href !== lastHref) onRoute();
+    }, 500);
+
     const poll = ctx.setInterval(() => {
       const still = [...pending].filter((el) => el.isConnected);
       pending.clear();
@@ -361,6 +437,13 @@ export default defineContentScript({
 
     ctx.onInvalidated(() => {
       window.removeEventListener('message', onPageMessage);
+      window.removeEventListener(ROUTE_EVENT, onRoute);
+      window.removeEventListener('popstate', onRoute);
+      clearInterval(routeWatch);
+      if (familiesPage) void unmount(familiesPage);
+      familiesHost.remove();
+      document.getElementById(FAMILIES_NAV_ID)?.remove();
+      document.documentElement.classList.remove('wm-families-route');
       mutations.disconnect();
       visibility.disconnect();
       clearInterval(poll);

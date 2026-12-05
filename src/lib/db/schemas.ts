@@ -115,3 +115,19 @@ export const listingSchema = z.object({
   closed_at: timestamp.nullable(),
 });
 export type Listing = z.infer<typeof listingSchema>;
+
+/**
+ * Une famille : un ensemble de cartes choisies par le joueur.
+ * Une carte y figure par son card_id, quelle que soit la rareté de l'exemplaire possédé.
+ * Toute carte d'une famille est aussi dans cards : la page n'a pas besoin du site pour l'afficher.
+ */
+export const familySchema = z.object({
+  family_id: id,
+  name: z.string().trim().min(1).max(80),
+  card_ids: z.array(id),
+  /** Carte choisie comme image de la famille ; null : première carte possédée avec une image. */
+  cover_card_id: id.nullable(),
+  created_at: timestamp,
+  updated_at: timestamp,
+});
+export type Family = z.infer<typeof familySchema>;

@@ -1,0 +1,341 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import type { FamilyCardStatus, FamilyDetail, FamilySummary } from '@/lib/families/families';
+  import type { Family } from '@/lib/db/schemas';
+  import AddCardsModal from './AddCardsModal.svelte';
+  import FamilyCard from './FamilyCard.svelte';
+  import FamilyNameModal from './FamilyNameModal.svelte';
+  import { errorText, goToFamilies, REFRESH_EVENT, ROUTE_EVENT, routeFamilyId, send } from './familiesRoute';
+
+  // Page Familles : liste des familles (accueil) ou inspection d'une famille, selon l'URL.
+  // Les données viennent du service worker ; la possession est calculée à partir de la collection de l'extension.
+
+  const CARD_BATCH = 60;
+  type Filter = 'all' | FamilyCardStatus;
+
+  let familyId = $state<string | null>(routeFamilyId());
+  let families = $state<FamilySummary[] | null>(null);
+  let detail = $state<FamilyDetail | null>(null);
+  let notFound = $state(false);
+  let error = $state<string | null>(null);
+  let editing = $state(false);
+  let filter = $state<Filter>('all');
+  let shown = $state(CARD_BATCH);
+  let modal = $state<null | 'create' | 'rename' | 'delete' | 'add'>(null);
+  let actionError = $state<string | null>(null);
+
+  let loadId = 0;
+  async function load() {
+    const id = ++loadId;
+    const target = familyId;
+    try {
+      if (target) {
+        const found = await send<FamilyDetail | null>({ type: 'families:detail', family_id: target });
+        if (id !== loadId) return;
+        detail = found;
+        notFound = !found;
+      } else {
+        const list = await send<FamilySummary[]>({ type: 'families:list' });
+        if (id !== loadId) return;
+        families = list;
+      }
+      error = null;
+    } catch (err) {
+      if (id === loadId) error = errorText(err);
+    }
+  }
+
+  onMount(() => {
+    const onRoute = () => {
+      const next = routeFamilyId();
+      if (next === familyId) return;
+      familyId = next;
+      detail = null;
+      notFound = false;
+      editing = false;
+      filter = 'all';
+      shown = CARD_BATCH;
+      modal = null;
+      actionError = null;
+      void load();
+      window.scrollTo({ top: 0 });
+    };
+    const onRefresh = () => void load();
+    const onVisible = () => document.visibilityState === 'visible' && void load();
+    window.addEventListener(ROUTE_EVENT, onRoute);
+    window.addEventListener('popstate', onRoute);
+    window.addEventListener(REFRESH_EVENT, onRefresh);
+    document.addEventListener('visibilitychange', onVisible);
+    void load();
+    return () => {
+      window.removeEventListener(ROUTE_EVENT, onRoute);
+      window.removeEventListener('popstate', onRoute);
+      window.removeEventListener(REFRESH_EVENT, onRefresh);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  });
+
+  /** Action sur la famille ouverte, puis relecture ; l'erreur s'affiche sous l'en-tête. */
+  async function act(run: () => Promise<unknown>) {
+    actionError = null;
+    try {
+      await run();
+    } catch (err) {
+      actionError = errorText(err);
+    }
+    await load();
+  }
+
+  async function createFamily(name: string) {
+    const family = await send<Family>({ type: 'families:create', name });
+    modal = null;
+    goToFamilies(family.family_id);
+    // Nouvelle famille : mode édition et sélecteur de cartes ouverts, comme l'ancienne extension.
+    editing = true;
+    modal = 'add';
+  }
+
+  async function renameFamily(name: string) {
+    if (!detail) return;
+    await send({ type: 'families:rename', family_id: detail.family.family_id, name });
+    modal = null;
+    await load();
+  }
+
+  async function deleteFamily() {
+    if (!detail) return;
+    const id = detail.family.family_id;
+    modal = null;
+    try {
+      await send({ type: 'families:delete', family_id: id });
+      goToFamilies(null, { replace: true });
+    } catch (err) {
+      actionError = errorText(err);
+    }
+  }
+
+  const plural = (n: number, word: string) => `${n.toLocaleString('fr-FR')} ${word}${n > 1 ? 's' : ''}`;
+  const percent = (owned: number, total: number) => (total ? Math.round((owned / total) * 100) : 0);
+
+  const total = $derived(detail?.cards.length ?? 0);
+  /** Une carte en vente compte comme possédée. */
+  const ownedTotal = $derived(detail ? detail.owned + detail.listed : 0);
+  const visible = $derived(detail ? (filter === 'all' ? detail.cards : detail.cards.filter((c) => c.status === filter)) : []);
+  const coverId = $derived(detail?.cover?.card_id ?? null);
+
+  $effect(() => {
+    // Un filtre vide (ex. plus aucune carte en vente) revient à « Toutes ».
+    if (detail && filter !== 'all' && !visible.length) filter = 'all';
+  });
+</script>
+
+<div class="wm-family-shell">
+  {#if error}
+    <div class="wm-family-detail-empty"><strong>Familles indisponibles</strong><span>{error}</span></div>
+  {:else if familyId === null}
+    <div class="wm-family-home">
+      <div class="wm-family-page-head">
+        <div>
+          <h1>Familles</h1>
+          <div class="wm-family-intro">
+            <p>Crée tes propres familles et choisis les cartes qui en font partie.</p>
+            <p>Les cartes possédées viennent de la collection chargée dans l’extension : rien n’est relu sur le site.</p>
+          </div>
+        </div>
+        {#if families?.length}
+          <div class="wm-family-home-actions">
+            <button type="button" class="wm-family-primary" onclick={() => (modal = 'create')}>Créer une famille</button>
+          </div>
+        {/if}
+      </div>
+      <div class="wm-family-grid">
+        {#if families && !families.length}
+          <div class="wm-family-empty">
+            <strong>Aucune famille</strong>
+            <span>Crée une famille puis ajoute les cartes que tu veux.</span>
+            <div class="wm-family-empty-actions">
+              <button type="button" class="wm-family-primary" onclick={() => (modal = 'create')}>Créer une famille</button>
+            </div>
+          </div>
+        {:else if families}
+          {#each families as family (family.family_id)}
+            <button
+              type="button"
+              class="wm-family-card"
+              aria-label={`Ouvrir la famille ${family.name}`}
+              onclick={() => goToFamilies(family.family_id)}
+            >
+              <span class="wm-family-card-thumb">
+                {#if family.cover?.image_url && !family.cover.hide_image}
+                  <img src={family.cover.image_url} alt="" loading="lazy" referrerpolicy="no-referrer" />
+                {:else}
+                  ✦
+                {/if}
+              </span>
+              <span class="wm-family-card-body">
+                <strong>{family.name}</strong>
+                <span class="wm-family-card-numbers">
+                  {family.total ? `${family.owned} / ${family.total} possédée${family.owned > 1 ? 's' : ''}` : 'Famille vide'}
+                </span>
+                <span class="wm-family-progress"><span style:width={`${percent(family.owned, family.total)}%`}></span></span>
+              </span>
+            </button>
+          {/each}
+          <button type="button" class="wm-family-add-card" onclick={() => (modal = 'create')}>
+            <span>+</span><strong>Créer une famille</strong>
+          </button>
+        {/if}
+      </div>
+    </div>
+  {:else if notFound}
+    <div class="wm-family-detail">
+      <div class="wm-family-detail-top">
+        <button type="button" class="wm-family-link-button" onclick={() => goToFamilies(null)}>← Familles</button>
+      </div>
+      <div class="wm-family-detail-empty">
+        <strong>Famille introuvable</strong>
+        <span>Elle a peut-être été supprimée.</span>
+      </div>
+    </div>
+  {:else if detail}
+    {@const family = detail.family}
+    <div class="wm-family-detail" class:is-editing={editing}>
+      <div class="wm-family-detail-top">
+        <button type="button" class="wm-family-link-button" onclick={() => goToFamilies(null)}>← Familles</button>
+        <div class="wm-family-actions">
+          {#if editing}
+            <button type="button" class="wm-family-primary" onclick={() => (modal = 'add')}>+ Ajouter des cartes</button>
+            <button type="button" class="wm-family-secondary" onclick={() => (modal = 'rename')}>Renommer</button>
+            <button type="button" class="wm-family-secondary" onclick={() => (editing = false)}>Terminer</button>
+            <button type="button" class="wm-family-danger" onclick={() => (modal = 'delete')}>Supprimer</button>
+          {:else}
+            <button type="button" class="wm-family-primary" onclick={() => (editing = true)}>Modifier</button>
+          {/if}
+        </div>
+      </div>
+
+      {#if editing}
+        <div class="wm-family-edit-banner">
+          <strong>Mode édition</strong><span>Ajoute, retire ou choisis la carte qui sert d’image à la famille.</span>
+        </div>
+      {/if}
+
+      <div class="wm-family-detail-head">
+        <div>
+          <h1>{family.name}</h1>
+          <p>
+            {plural(total, 'carte')} • {plural(detail.owned, 'possédée')}{detail.listed
+              ? ` • ${detail.listed} en vente`
+              : ''} • {plural(detail.missing, 'manquante')}
+          </p>
+        </div>
+        <strong>{percent(ownedTotal, total)} %</strong>
+      </div>
+      <div class="wm-family-progress is-large"><span style:width={`${percent(ownedTotal, total)}%`}></span></div>
+
+      {#if actionError}
+        <div class="wm-family-modal-status" data-mode="error">{actionError}</div>
+      {/if}
+
+      {#if total}
+        <div class="wm-family-filters">
+          <button type="button" class:is-active={filter === 'all'} onclick={() => ((filter = 'all'), (shown = CARD_BATCH))}>
+            Toutes <strong>{total.toLocaleString('fr-FR')}</strong>
+          </button>
+          <button type="button" class:is-active={filter === 'owned'} onclick={() => ((filter = 'owned'), (shown = CARD_BATCH))}>
+            Possédées <strong>{detail.owned.toLocaleString('fr-FR')}</strong>
+          </button>
+          {#if detail.listed}
+            <button type="button" class:is-active={filter === 'listed'} onclick={() => ((filter = 'listed'), (shown = CARD_BATCH))}>
+              En vente <strong>{detail.listed.toLocaleString('fr-FR')}</strong>
+            </button>
+          {/if}
+          <button type="button" class:is-active={filter === 'missing'} onclick={() => ((filter = 'missing'), (shown = CARD_BATCH))}>
+            Manquantes <strong>{detail.missing.toLocaleString('fr-FR')}</strong>
+          </button>
+        </div>
+        <div class="wm-family-toolbar">
+          <span>{plural(visible.length, 'carte')}{visible.length > shown ? ` • ${shown} affichées` : ''}</span>
+        </div>
+      {:else}
+        <div class="wm-family-detail-empty">
+          <strong>Cette famille est vide.</strong>
+          <span>{editing ? 'Utilise « Ajouter des cartes » pour commencer.' : 'Passe en mode édition pour ajouter des cartes.'}</span>
+        </div>
+      {/if}
+
+      <div class="wm-family-results">
+        {#each visible.slice(0, shown) as view (view.card.card_id)}
+          {@const isCover = coverId === view.card.card_id}
+          <div
+            class="wm-family-card-slot relative isolate group"
+            class:is-missing={view.status === 'missing'}
+            class:is-cover-card={editing && isCover}
+          >
+            <FamilyCard {view} />
+            {#if editing}
+              <div class="wm-family-edit-controls">
+                <button
+                  type="button"
+                  class="wm-family-cover-button"
+                  class:is-selected={isCover}
+                  disabled={isCover}
+                  onclick={() => act(() => send({ type: 'families:set-cover', family_id: family.family_id, card_id: view.card.card_id }))}
+                >
+                  {isCover ? '★ Image actuelle' : '☆ Utiliser comme image'}
+                </button>
+                <button
+                  type="button"
+                  class="wm-family-card-remove"
+                  onclick={() => act(() => send({ type: 'families:remove-card', family_id: family.family_id, card_id: view.card.card_id }))}
+                >
+                  Retirer
+                </button>
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+      {#if visible.length > shown}
+        <button type="button" class="wm-family-secondary wm-family-more" onclick={() => (shown += CARD_BATCH)}>
+          Afficher plus
+        </button>
+      {/if}
+    </div>
+  {:else}
+    <div class="wm-family-detail-empty"><span>Chargement…</span></div>
+  {/if}
+</div>
+
+{#if modal === 'create'}
+  <FamilyNameModal
+    title="Créer une famille"
+    description="Crée la famille vide, puis choisis ses cartes."
+    submitLabel="Créer"
+    onSubmit={createFamily}
+    onClose={() => (modal = null)}
+  />
+{:else if modal === 'rename' && detail}
+  <FamilyNameModal
+    title="Renommer la famille"
+    description="Le nouveau nom remplace l’ancien."
+    initial={detail.family.name}
+    submitLabel="Renommer"
+    onSubmit={renameFamily}
+    onClose={() => (modal = null)}
+  />
+{:else if modal === 'delete' && detail}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="wm-family-modal-overlay" onclick={(event) => event.target === event.currentTarget && (modal = null)}>
+    <div class="wm-family-modal" role="alertdialog" aria-modal="true" aria-label="Supprimer la famille">
+      <h2>Supprimer « {detail.family.name} » ?</h2>
+      <p>La famille et sa liste de cartes sont effacées. Tes cartes ne sont pas touchées.</p>
+      <div class="wm-family-modal-actions">
+        <button type="button" class="wm-family-secondary" onclick={() => (modal = null)}>Annuler</button>
+        <button type="button" class="wm-family-danger" onclick={deleteFamily}>Supprimer</button>
+      </div>
+    </div>
+  </div>
+{:else if modal === 'add' && familyId}
+  <AddCardsModal familyId={familyId} onChanged={() => void load()} onClose={() => (modal = null)} />
+{/if}

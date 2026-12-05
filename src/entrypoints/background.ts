@@ -6,6 +6,17 @@ import { applyPackOpening } from '@/lib/collection/packs';
 import { applyTagChanges } from '@/lib/collection/tags';
 import { recordAuctions } from '@/lib/market/auctions';
 import { knownWikipediaUrls } from '@/lib/cards/wikipedia';
+import {
+  addCardsToFamily,
+  createFamily,
+  deleteFamily,
+  getFamilyDetail,
+  listFamilies,
+  removeCardFromFamily,
+  renameFamily,
+  searchKnownCards,
+  setFamilyCover,
+} from '@/lib/families/families';
 import type { CollectionLoadOptions } from '@/lib/collection/loadAll';
 import type { Rarity } from '@/lib/db/schemas';
 import type { CollectionJob, CollectionStatus, EnqueueResponse, LoadFirstPageResponse, Request } from '@/lib/messages';
@@ -183,6 +194,24 @@ export default defineBackground(() => {
         );
       case 'sale:not-owned':
         return reply(forgetCard(db, message.card_id).then(() => null), sendResponse, 'mise à jour de la collection impossible');
+      case 'families:list':
+        return reply(listFamilies(db), sendResponse, 'familles indisponibles');
+      case 'families:detail':
+        return reply(getFamilyDetail(db, message.family_id), sendResponse, 'famille indisponible');
+      case 'families:create':
+        return reply(createFamily(db, message.name), sendResponse, 'création de la famille impossible');
+      case 'families:rename':
+        return reply(renameFamily(db, message.family_id, message.name).then(() => null), sendResponse, 'renommage impossible');
+      case 'families:delete':
+        return reply(deleteFamily(db, message.family_id).then(() => null), sendResponse, 'suppression de la famille impossible');
+      case 'families:add-cards':
+        return reply(addCardsToFamily(db, message.family_id, message.card_ids), sendResponse, 'ajout des cartes impossible');
+      case 'families:remove-card':
+        return reply(removeCardFromFamily(db, message.family_id, message.card_id), sendResponse, 'retrait de la carte impossible');
+      case 'families:set-cover':
+        return reply(setFamilyCover(db, message.family_id, message.card_id).then(() => null), sendResponse, 'choix de l’image impossible');
+      case 'cards:search':
+        return reply(searchKnownCards(db, message.query, { familyId: message.family_id }), sendResponse, 'recherche de cartes impossible');
       case 'prices:status':
         worker.status().then(sendResponse);
         return true;

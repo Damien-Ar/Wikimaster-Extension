@@ -79,6 +79,17 @@ du legacy sous le titre ; si le site n’a pas fait l’appel, l’extension lit
 Sur toutes les pages du site, chaque carte reçoit en haut à droite le bouton « W » de l’ancienne extension, qui ouvre l’article
 dans un nouvel onglet sans ouvrir la carte. Le lien vient de `cards.wikipedia_url` quand la carte est connue, sinon du titre.
 
+## Familles
+
+Le menu du site reçoit un lien « Familles » après « Collection ». Il ouvre, sans recharger le site, la page
+`/global-collection?wm=familles` rendue par l’extension dans le `<main>` (le reste du `<main>` est masqué) :
+liste des familles (image, progression), création, puis inspection d’une famille (`&famille=<id>`) avec les filtres
+Toutes / Possédées / En vente / Manquantes. En mode édition : ajout de cartes, retrait, choix de l’image, renommage et suppression.
+Une famille référence des cartes par `card_id`, quelle que soit la rareté de l’exemplaire possédé. La possession est calculée
+dans la base (`copies`, et `listings` actives pour « En vente », qui compte comme possédée) : aucun appel au site.
+L’ajout de cartes cherche pour l’instant dans `cards`, c’est-à-dire la collection et les cartes vues sur le marché.
+Logique dans `src/lib/families/families.ts`.
+
 ## Base de données (Dexie, base `wikimaster`)
 
 | Table      | Clé primaire        | Index                                              |
@@ -89,6 +100,7 @@ dans un nouvel onglet sans ouvrir la carte. Le lien vient de `cards.wikipedia_ur
 | `price_queue` | `[card_id+rarity]` | `card_id`, `[priority+enqueued_at]`             |
 | `tags`     | `tag_id`            | `name`                                             |
 | `listings` | `listing_id`        | `card_id`, `[card_id+rarity]`, `status`, `listed_at` |
+| `families` | `family_id`         | `name`, `updated_at`, `*card_ids`                  |
 
 `cards` contient toutes les cartes vues (possédées ou non) avec nom, image, rareté, catégorie, atk/def ; `copies` y fait référence par `card_id`, et à `tags` par les ids de ses étiquettes (`copies.tags`).
 `prices` garde, par carte et rareté, la semaine la plus récente parmi les 4 semaines complètes avant la semaine courante
