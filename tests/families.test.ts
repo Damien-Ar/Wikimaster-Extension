@@ -8,6 +8,7 @@ import {
   deleteFamily,
   getFamilyDetail,
   listFamilies,
+  listMissingCards,
   removeCardFromFamily,
   renameFamily,
   setFamilyCover,
@@ -111,6 +112,23 @@ describe('familles', () => {
     const family = await db.families.get('f1');
     expect(family).toMatchObject({ card_ids: ['louvre', 'arc'], cover_card_id: null });
     expect(await removeCardFromFamily(db, 'f1', 'eiffel')).toBe(false);
+  });
+
+  it('liste les manquantes de toutes les familles, une fois chacune, avec leurs familles', async () => {
+    await db.cards.put(card('notre', 'Notre-Dame'));
+    await createFamily(db, 'Paris', { now: NOW, id: 'f1' });
+    await createFamily(db, 'Monuments', { now: NOW, id: 'f2' });
+    await addCardsToFamily(db, 'f1', ['eiffel', 'louvre', 'etoile', 'notre'], NOW);
+    await addCardsToFamily(db, 'f2', ['eiffel', 'arc'], NOW);
+
+    const missing = await listMissingCards(db, { enqueue: FAMILY_PRICE_PRIORITY.list, now: NOW });
+    // louvre et arc possédées, etoile en vente : seules eiffel et notre manquent.
+    expect(missing.map((v) => [v.card.card_id, v.status, v.families.map((f) => f.family_id)])).toEqual([
+      ['notre', 'missing', ['f1']],
+      ['eiffel', 'missing', ['f2', 'f1']],
+    ]);
+    expect(missing.every((v) => v.pending)).toBe(true);
+    expect(await db.price_queue.count()).toBe(2);
   });
 
   it('renomme et supprime', async () => {

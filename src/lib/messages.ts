@@ -57,6 +57,8 @@ export type Request =
   | { type: 'families:list' }
   /** Réponse : Response<FamilyDetail | null>. */
   | { type: 'families:detail'; family_id: string }
+  /** Cartes manquantes de toutes les familles. Réponse : Response<MissingCardView[]>. */
+  | { type: 'families:missing' }
   /** Réponse : Response<Family>. */
   | { type: 'families:create'; name: string }
   /** Réponse : Response<null>. */
@@ -71,7 +73,7 @@ export type Request =
   | { type: 'families:set-cover'; family_id: string; card_id: string | null }
   /** Une page du catalogue du site (/api/cards), enregistrée dans cards. Réponse : Response<CatalogSearchResponse>. */
   | { type: 'cards:search-catalog'; search: CatalogQuery; family_id: string | null }
-  /** Une page du marché pour une requête texte (cartes manquantes d'une famille). Réponse : Response<MarketSearchResponse>. */
+  /** Une page du marché pour une requête texte (cartes manquantes des familles). Réponse : Response<MarketSearchResponse>. */
   | { type: 'families:market-search'; query: string; page: number };
 
 export type Response<T> = { ok: true; data: T } | { ok: false; error: string };

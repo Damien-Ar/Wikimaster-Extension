@@ -1,15 +1,15 @@
 <script lang="ts">
-  import type { FamilyDetail } from '@/lib/families/families';
+  import type { FamilyCardView } from '@/lib/families/families';
   import type { MarketOffer } from '@/lib/families/market';
   import { badgeView } from '@/lib/prices/display';
-  import { emptyCardMarket, familyMarket, searchAllMissing, searchOneCard } from './familyMarket.svelte';
+  import { emptyCardMarket, market, searchAllMissing, searchOneCard } from './familyMarket.svelte';
 
   // Panneau « Marché des cartes manquantes » de l'ancienne extension : enchères en cours pour chaque carte manquante.
-  let { detail }: { detail: FamilyDetail } = $props();
+  // scope family : cartes d'une famille ; all : manquantes de toutes les familles (accueil), avec leurs familles.
+  type MissingView = FamilyCardView & { families?: { family_id: string; name: string }[] };
+  let { missing, scope = 'family' }: { missing: MissingView[]; scope?: 'family' | 'all' } = $props();
 
   const OFFERS_SHOWN = 4;
-  const market = $derived(familyMarket(detail.family.family_id));
-  const missing = $derived(detail.cards.filter((c) => c.status === 'missing'));
 
   const searched = $derived(missing.filter((c) => market.cards[c.card.card_id]?.searchedAt || market.cards[c.card.card_id]?.loading).length);
   const available = $derived(missing.filter((c) => market.cards[c.card.card_id]?.offers.length).length);
@@ -47,7 +47,7 @@
 <section class="wm-family-market-panel">
   <div class="wm-family-market-head">
     <div>
-      <h2>Marché des cartes manquantes</h2>
+      <h2>{scope === 'all' ? 'Marché des manquantes de toutes les familles' : 'Marché des cartes manquantes'}</h2>
       <p>
         Cherche une carte par son nom, ou toutes les manquantes d’un coup avec quelques mots partagés par leurs titres.
         Les enchères sont reconnues par carte, quelle que soit la rareté de l’exemplaire vendu.
@@ -57,7 +57,7 @@
       type="button"
       class="wm-family-primary wm-family-market-all"
       disabled={market.running || !missing.length}
-      onclick={() => searchAllMissing(market, missing.map((c) => ({ card_id: c.card.card_id, name: c.card.name })))}
+      onclick={() => searchAllMissing(missing.map((c) => ({ card_id: c.card.card_id, name: c.card.name })))}
     >
       {market.running ? 'Recherche en cours…' : 'Rechercher toutes les manquantes'}
     </button>
@@ -103,13 +103,18 @@
                       : 'Aucune annonce'
                     : 'Pas encore recherchée'}
             </span>
+            {#if scope === 'all' && view.families?.length}
+              <span class="wm-family-market-families" title={view.families.map((f) => f.name).join(', ')}>
+                {view.families.length > 1 ? 'Familles' : 'Famille'} : {view.families.map((f) => f.name).join(', ')}
+              </span>
+            {/if}
             <div class="wm-price-badge" data-variant={badge.variant} title={badge.title}>{badge.text}</div>
           </div>
           <button
             type="button"
             class="wm-family-secondary wm-family-market-search"
             disabled={state.loading || market.running}
-            onclick={() => searchOneCard(market, { card_id: card.card_id, name: card.name })}
+            onclick={() => searchOneCard({ card_id: card.card_id, name: card.name })}
           >
             {state.loading ? 'Recherche…' : state.searchedAt ? 'Rechercher à nouveau' : 'Chercher sur le marché'}
           </button>
@@ -138,7 +143,7 @@
         {/if}
       </article>
     {:else}
-      <div class="wm-family-market-empty"><strong>Aucune carte manquante</strong><span>Toutes les cartes de la famille sont possédées.</span></div>
+      <div class="wm-family-market-empty"><strong>Aucune carte manquante</strong><span>{scope === 'all' ? 'Toutes les cartes de tes familles sont possédées.' : 'Toutes les cartes de la famille sont possédées.'}</span></div>
     {/each}
   </div>
 </section>

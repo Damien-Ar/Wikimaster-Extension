@@ -16,6 +16,7 @@ import {
   deleteFamily,
   FAMILY_PRICE_PRIORITY,
   getFamilyDetail,
+  listMissingCards,
   listFamilies,
   removeCardFromFamily,
   renameFamily,
@@ -241,6 +242,15 @@ export default defineBackground(() => {
           }),
           sendResponse,
           'famille indisponible',
+        );
+      case 'families:missing':
+        return reply(
+          listMissingCards(db, { enqueue: FAMILY_PRICE_PRIORITY.list }).then((data) => {
+            runWorker();
+            return data;
+          }),
+          sendResponse,
+          'cartes manquantes indisponibles',
         );
       case 'families:create':
         return reply(createFamily(db, message.name), sendResponse, 'création de la famille impossible');

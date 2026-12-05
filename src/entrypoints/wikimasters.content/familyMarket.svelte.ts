@@ -3,28 +3,21 @@ import type { MarketSearchResponse } from '@/lib/messages';
 import { errorText, send } from './familiesRoute';
 
 /**
- * Résultats du marché des cartes manquantes, gardés en mémoire par famille le temps de l'onglet
- * (rien n'est écrit en base : une enchère ne vit que quelques heures).
+ * Résultats du marché des cartes manquantes, gardés en mémoire par carte le temps de l'onglet
+ * (rien n'est écrit en base : une enchère ne vit que quelques heures). Partagés par toutes les familles :
+ * une recherche lancée depuis l'accueil remplit aussi le panneau de chaque famille.
  * Les requêtes partent une à une, 1 à 2 s d'écart ; une limite du site arrête la recherche.
  */
 
 export type CardMarket = { loading: boolean; error: string | null; offers: MarketOffer[]; searchedAt: number | null };
-export type FamilyMarket = {
+export type MarketState = {
   cards: Record<string, CardMarket>;
   running: boolean;
   progress: string;
   error: string | null;
 };
 
-const markets = new Map<string, FamilyMarket>();
-
-export function familyMarket(familyId: string): FamilyMarket {
-  const known = markets.get(familyId);
-  if (known) return known;
-  const market = $state<FamilyMarket>({ cards: {}, running: false, progress: '', error: null });
-  markets.set(familyId, market);
-  return market;
-}
+export const market = $state<MarketState>({ cards: {}, running: false, progress: '', error: null });
 
 export const emptyCardMarket = (): CardMarket => ({ loading: false, error: null, offers: [], searchedAt: null });
 
@@ -51,14 +44,14 @@ async function searchQuery(query: string, wanted: ReadonlySet<string>): Promise<
   return [...found.values()];
 }
 
-function setOffers(market: FamilyMarket, cardId: string, offers: Iterable<MarketOffer>, now: number) {
+function setOffers(cardId: string, offers: Iterable<MarketOffer>, now: number) {
   market.cards[cardId] = { loading: false, error: null, offers: [...offers], searchedAt: now };
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`;
 
 /** Recherche groupée : quelques mots partagés couvrent toutes les manquantes (legacy « Rechercher toutes les manquantes »). */
-export async function searchAllMissing(market: FamilyMarket, missing: readonly { card_id: string; name: string }[]) {
+export async function searchAllMissing(missing: readonly { card_id: string; name: string }[]) {
   if (market.running || !missing.length) return;
   const plan = planMarketQueries(missing);
   const wanted = new Set(missing.map((c) => c.card_id));
@@ -77,8 +70,8 @@ export async function searchAllMissing(market: FamilyMarket, missing: readonly {
       // Une carte n'est « cherchée » que si une requête qui la couvre a abouti (ou si elle a été trouvée).
       for (const id of step.card_ids) covered.add(id);
       const now = Date.now();
-      for (const id of covered) setOffers(market, id, found.get(id)?.values() ?? [], now);
-      for (const [id, offers] of found) if (!covered.has(id)) setOffers(market, id, offers.values(), now);
+      for (const id of covered) setOffers(id, found.get(id)?.values() ?? [], now);
+      for (const [id, offers] of found) if (!covered.has(id)) setOffers(id, offers.values(), now);
       const total = [...found.values()].reduce((n, m) => n + m.size, 0);
       market.progress = `Recherche ${index + 1}/${plan.length} • ${plural(total, 'annonce')}`;
     }
@@ -91,7 +84,7 @@ export async function searchAllMissing(market: FamilyMarket, missing: readonly {
 }
 
 /** Recherche d'une seule carte par son titre ; on s'arrête à la première requête qui la trouve. */
-export async function searchOneCard(market: FamilyMarket, card: { card_id: string; name: string }) {
+export async function searchOneCard(card: { card_id: string; name: string }) {
   const previous = market.cards[card.card_id] ?? emptyCardMarket();
   if (previous.loading) return;
   market.cards[card.card_id] = { ...previous, loading: true, error: null };
@@ -101,7 +94,7 @@ export async function searchOneCard(market: FamilyMarket, card: { card_id: strin
       for (const offer of await searchQuery(query, new Set([card.card_id]))) offers.set(offer.auction_id, offer);
       if (offers.size) break;
     }
-    setOffers(market, card.card_id, offers.values(), Date.now());
+    setOffers(card.card_id, offers.values(), Date.now());
   } catch (err) {
     market.cards[card.card_id] = { ...previous, loading: false, error: errorText(err) };
   }

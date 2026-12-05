@@ -111,6 +111,8 @@ choisit quelques mots partagés par les titres (au moins deux cartes par mot, si
 `GET /api/marketplace?page=…&limit=50&sort=recent&q=…` (3 pages au plus par mot, 1 à 2 s entre deux requêtes, arrêt sur limite du site) ;
 une enchère n’est rattachée qu’à la carte de même `card_id`, quelle que soit la rareté vendue. Chaque carte a aussi sa propre recherche.
 Les annonces (prix actuel, vendeur, fin, rareté, brillante) restent en mémoire de l’onglet ; les cartes lues rejoignent `cards`.
+Sur l’accueil, « Rechercher toutes les manquantes » fait la même recherche groupée pour les manquantes de toutes les familles
+(une fois chaque carte, avec ses familles) ; les résultats sont partagés par carte avec les panneaux des familles.
 Logique dans `src/lib/families/families.ts` et `src/lib/families/market.ts`.
 
 ## Base de données (Dexie, base `wikimaster`)

@@ -69,6 +69,9 @@ export type FamilyDetail = {
   value: FamilyValue;
 };
 
+/** Carte manquante d'au moins une famille, avec les familles qui la contiennent (triées par nom). */
+export type MissingCardView = FamilyCardView & { families: { family_id: string; name: string }[] };
+
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'fr');
 
 /** Nom propre : espaces réduits, longueur limitée. Lève une erreur s'il est vide. */
@@ -226,6 +229,41 @@ export async function getFamilyDetail(
     cover: pickCover(family, [...cards.values()], (id) => statusOf(id, own)),
     value: familyValue(views, prices),
   };
+}
+
+/**
+ * Cartes manquantes de toutes les familles, une fois chacune, triées par nom (recherche globale sur le marché).
+ * Les cartes en vente comptent comme possédées. enqueue : priorité de mise en file de leurs prix.
+ */
+export async function listMissingCards(
+  db: WikiMasterDB,
+  { enqueue = null, now = Date.now() }: { enqueue?: number | null; now?: number } = {},
+): Promise<MissingCardView[]> {
+  const families = (await db.families.toArray()).sort(byName);
+  const allIds = families.flatMap((f) => f.card_ids);
+  const [cards, own] = await Promise.all([cardsById(db, allIds), ownership(db, allIds)]);
+  const owners = new Map<string, { family_id: string; name: string }[]>();
+  for (const family of families) {
+    for (const id of new Set(family.card_ids)) {
+      if (!cards.has(id) || statusOf(id, own) !== 'missing') continue;
+      const list = owners.get(id) ?? [];
+      list.push({ family_id: family.family_id, name: family.name });
+      owners.set(id, list);
+    }
+  }
+  const missing = [...owners.keys()].map((id) => cards.get(id) as Card);
+  const prices = await pricesOf(db, missing, { enqueue, now });
+  return missing
+    .map((card) => ({
+      card,
+      status: 'missing' as const,
+      copies: 0,
+      shiny: 0,
+      price: prices.price.get(priceKey(card)) ?? null,
+      pending: prices.pending.has(priceKey(card)),
+      families: owners.get(card.card_id) ?? [],
+    }))
+    .sort((a, b) => byName(a.card, b.card));
 }
 
 export async function createFamily(

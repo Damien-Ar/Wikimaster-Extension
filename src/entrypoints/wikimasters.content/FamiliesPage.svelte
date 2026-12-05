@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { FamilyCardStatus, FamilyDetail, FamilySummary } from '@/lib/families/families';
+  import type { FamilyCardStatus, FamilyDetail, FamilySummary, MissingCardView } from '@/lib/families/families';
   import type { Family } from '@/lib/db/schemas';
   import AddCardsModal from './AddCardsModal.svelte';
   import FamilyCard from './FamilyCard.svelte';
   import FamilyNameModal from './FamilyNameModal.svelte';
   import MarketPanel from './MarketPanel.svelte';
+  import { market, searchAllMissing } from './familyMarket.svelte';
   import { errorText, goToFamilies, REFRESH_EVENT, ROUTE_EVENT, routeFamilyId, send } from './familiesRoute';
 
   // Page Familles : liste des familles (accueil) ou inspection d'une famille, selon l'URL.
@@ -22,6 +23,9 @@
   let editing = $state(false);
   /** Panneau du marché des cartes manquantes à la place de la grille (mode Marché du legacy). */
   let marketMode = $state(false);
+  /** Accueil : marché des manquantes de toutes les familles à la place de la liste. */
+  let homeMarket = $state(false);
+  let missingAll = $state<MissingCardView[] | null>(null);
   let filter = $state<Filter>('all');
   let shown = $state(CARD_BATCH);
   let modal = $state<null | 'create' | 'rename' | 'delete' | 'add'>(null);
@@ -41,6 +45,11 @@
         const list = await send<FamilySummary[]>({ type: 'families:list' });
         if (id !== loadId) return;
         families = list;
+        if (homeMarket) {
+          const missing = await send<MissingCardView[]>({ type: 'families:missing' });
+          if (id !== loadId) return;
+          missingAll = missing;
+        }
       }
       error = null;
     } catch (err) {
@@ -69,6 +78,7 @@
       notFound = false;
       editing = false;
       marketMode = false;
+      homeMarket = false;
       filter = 'all';
       shown = CARD_BATCH;
       modal = null;
@@ -130,6 +140,13 @@
     }
   }
 
+  /** Accueil : ouvre le marché de toutes les familles et lance la recherche groupée des manquantes. */
+  async function searchAllFamilies() {
+    homeMarket = true;
+    await load();
+    if (homeMarket && missingAll?.length) void searchAllMissing(missingAll.map((v) => ({ card_id: v.card.card_id, name: v.card.name })));
+  }
+
   const plural = (n: number, word: string) => `${n.toLocaleString('fr-FR')} ${word}${n > 1 ? 's' : ''}`;
   const percent = (owned: number, total: number) => (total ? Math.round((owned / total) * 100) : 0);
 
@@ -160,10 +177,33 @@
         </div>
         {#if families?.length}
           <div class="wm-family-home-actions">
-            <button type="button" class="wm-family-primary" onclick={() => (modal = 'create')}>Créer une famille</button>
+            {#if homeMarket}
+              <button type="button" class="wm-family-secondary wm-family-market-toggle" onclick={() => (homeMarket = false)}>
+                Retour aux familles
+              </button>
+            {:else}
+              {#if families.some((f) => f.total > f.owned)}
+                <button
+                  type="button"
+                  class="wm-family-secondary wm-family-market-toggle"
+                  title="Chercher sur le marché les cartes manquantes de toutes les familles"
+                  onclick={searchAllFamilies}
+                >
+                  {market.running ? 'Voir la recherche en cours' : 'Rechercher toutes les manquantes'}
+                </button>
+              {/if}
+              <button type="button" class="wm-family-primary" onclick={() => (modal = 'create')}>Créer une famille</button>
+            {/if}
           </div>
         {/if}
       </div>
+      {#if homeMarket}
+        {#if missingAll}
+          <MarketPanel missing={missingAll} scope="all" />
+        {:else}
+          <div class="wm-family-detail-empty"><span>Chargement des cartes manquantes…</span></div>
+        {/if}
+      {:else}
       <div class="wm-family-grid">
         {#if families && !families.length}
           <div class="wm-family-empty">
@@ -212,6 +252,7 @@
           </button>
         {/if}
       </div>
+      {/if}
     </div>
   {:else if notFound}
     <div class="wm-family-detail">
@@ -300,7 +341,7 @@
       {/if}
 
       {#if marketMode && !editing}
-        <MarketPanel {detail} />
+        <MarketPanel missing={detail.cards.filter((c) => c.status === 'missing')} />
       {:else if total}
         <div class="wm-family-filters">
           <button type="button" class:is-active={filter === 'all'} onclick={() => ((filter = 'all'), (shown = CARD_BATCH))}>

@@ -1835,3 +1835,10 @@ html.wm-families-route main > :not(#wm-families-page) {
 .wm-family-results[hidden] {
   display: none !important;
 }
+
+.wm-family-market-card-head .wm-family-market-families {
+  overflow: hidden;
+  color: var(--wm-family-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
