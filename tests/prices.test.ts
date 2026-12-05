@@ -9,7 +9,7 @@ import {
   previousWeekStart,
   priceFromHistory,
 } from '../src/lib/prices/history';
-import { enqueueCollectionPrices, enqueuePrices, PRIORITY } from '../src/lib/prices/queue';
+import { enqueuePrices, PRIORITY } from '../src/lib/prices/queue';
 import { INITIAL_WORKER_STATE, PriceWorker, priceHistoryPath, type WorkerState } from '../src/lib/prices/worker';
 
 // Vendredi 4 décembre 2026, 20 h UTC : semaine courante = lundi 30/11, semaine visée = 23/11.
@@ -133,15 +133,6 @@ describe('file des prix', () => {
     expect(await db.price_queue.get(['card-a', 'C'])).toMatchObject({ priority: PRIORITY.visible, enqueued_at: NOW });
   });
 
-  it('met en file chaque carte + rareté de la collection', async () => {
-    const copy = { shiny: false, starred: false, added_at: 0, tags: [] };
-    await db.copies.bulkAdd([
-      { ...copy, copy_id: 'a1', card_id: 'card-a', rarity: 'C' },
-      { ...copy, copy_id: 'a2', card_id: 'card-a', rarity: 'C' },
-      { ...copy, copy_id: 'b1', card_id: 'card-b', rarity: 'SR' },
-    ]);
-    expect(await enqueueCollectionPrices(db, { now: NOW })).toBe(2);
-  });
 });
 
 describe('job des prix', () => {

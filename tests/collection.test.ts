@@ -1,8 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { NotLoggedInError, RateLimitedError, type FetchLike } from '../src/lib/api/client';
+import { describe, expect, it } from 'vitest';
+import { getJson, NotLoggedInError, RateLimitedError, type FetchLike } from '../src/lib/api/client';
 import { collectionPagePath, parseCollectionPage } from '../src/lib/collection/api';
-import { loadFirstCollectionPage } from '../src/lib/collection/load';
-import { createDb, type WikiMasterDB } from '../src/lib/db';
 import realPage from './fixtures/my-collection-page.json';
 
 const CARD = '0b8f3a52-6c1d-4f4e-9a57-2f0c1e7d9b10';
@@ -128,55 +126,36 @@ describe('réponse de /api/my-collection', () => {
   });
 });
 
-describe('chargement de la première page', () => {
-  let db: WikiMasterDB;
-
-  beforeEach(async () => {
-    db = createDb(`test-${crypto.randomUUID()}`);
-    await db.open();
-  });
-
-  afterEach(async () => {
-    await db.delete();
-  });
-
-  it('appelle le site avec les cookies et écrit les exemplaires', async () => {
+describe('appels au site', () => {
+  it('appelle le site avec les cookies', async () => {
     const calls: { url: string; init?: RequestInit }[] = [];
     const fetchImpl: FetchLike = async (url, init) => {
       calls.push({ url, init });
       return jsonResponse({ collection: [entry(1), entry(2)], total: 2 });
     };
 
-    const result = await loadFirstCollectionPage(db, fetchImpl);
+    const page = parseCollectionPage(await getJson(collectionPagePath(0), fetchImpl));
 
     expect(calls[0]?.url).toBe('https://www.wiki-masters.com/api/my-collection?sort=added&page=0&stats=1');
     expect(calls[0]?.init?.credentials).toBe('include');
-    expect(result).toEqual({ saved: 2, cards: 1, rejected: 0, total: 2 });
-    expect((await db.cards.get(CARD))?.name).toBe('Tour Eiffel');
-    expect(await db.tags.get('t1')).toMatchObject({ name: 'Échange' });
-    expect(await db.copies.where('tags').equals('t1').count()).toBe(2);
-    expect(await db.copies.where({ card_id: CARD, rarity: 'SR' }).count()).toBe(2);
-
-    // Relancer ne crée pas de doublons : copy_id est la clé.
-    await loadFirstCollectionPage(db, fetchImpl);
-    expect(await db.copies.count()).toBe(2);
+    expect(page.copies).toHaveLength(2);
   });
 
   it('signale une session absente', async () => {
     const fetchImpl: FetchLike = async () => jsonResponse({ error: 'Non autorisé' }, 401);
-    await expect(loadFirstCollectionPage(db, fetchImpl)).rejects.toBeInstanceOf(NotLoggedInError);
+    await expect(getJson(collectionPagePath(0), fetchImpl)).rejects.toBeInstanceOf(NotLoggedInError);
   });
 
   it('signale la limite du site (403 automation_limit) avec 2 min d’attente par défaut', async () => {
     const fetchImpl: FetchLike = async () => jsonResponse({ code: 'automation_limit' }, 403);
-    const err = await loadFirstCollectionPage(db, fetchImpl).catch((e: unknown) => e);
+    const err = await getJson(collectionPagePath(0), fetchImpl).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(RateLimitedError);
     expect((err as RateLimitedError).retryAfterMs).toBe(120_000);
   });
 
   it('utilise Retry-After sur un 429', async () => {
     const fetchImpl: FetchLike = async () => jsonResponse({}, 429, { 'retry-after': '30' });
-    const err = await loadFirstCollectionPage(db, fetchImpl).catch((e: unknown) => e);
+    const err = await getJson(collectionPagePath(0), fetchImpl).catch((e: unknown) => e);
     expect((err as RateLimitedError).retryAfterMs).toBe(30_000);
   });
 });

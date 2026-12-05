@@ -45,7 +45,7 @@ Les quatre pièces :
 1. **`src/entrypoints/site-hook.content.ts`**, injecté dans le monde MAIN au `document_start`. Il enveloppe `fetch` et `XMLHttpRequest` avant le code du site, lit la requête (méthode, corps) et une copie de la réponse, sans jamais les modifier ni les retarder. Il transmet ce qu'il voit par `window.postMessage`.
 2. **`src/entrypoints/wikimasters.content/`**, script de contenu du monde isolé. Il relaie les messages du hook au service worker, pose la barre d'outils, les badges de prix, le bouton Wikipédia, le lien « Familles », et monte les composants Svelte.
 3. **`src/entrypoints/background.ts`**, le service worker. Seul à écrire dans la base. Il répond aux messages typés de `src/lib/messages.ts` (`collection:*`, `prices:*`, `sale:*`, `packs:opened`, `tags:changed`, `cards:*`, `market:seen`, `families:*`), lance le chargement de la collection et fait tourner le job des prix.
-4. **`src/entrypoints/popup/`**, le popup : nombre de lignes par table, état de la file des prix (prochaines cartes et leur priorité), chargement de la collection, réglages d'affichage.
+4. **`src/entrypoints/popup/`**, le popup : nombre de lignes par table, état de la file des prix (prochaines cartes et leur priorité), réglages d'affichage. Le chargement de la collection se lance depuis la barre de /collection.
 
 La logique est dans `src/lib/` (sans dépendance au navigateur, donc testable) : `api/` (client HTTP), `collection/`, `prices/`, `market/`, `cards/`, `families/`, `db/`.
 

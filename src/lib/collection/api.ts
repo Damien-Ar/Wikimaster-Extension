@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { getJson, type FetchLike } from '../api/client';
 import { RARITIES, raritySchema, type Card, type Copy, type Rarity, type Tag } from '../db/schemas';
 
 /**
@@ -133,11 +132,4 @@ export function parseCollectionPage(json: unknown, now: number = Date.now()): Pa
   });
 
   return { tags: [...tags.values()], copies, cards: [...cards.values()], rejected, grouped, total: page.total ?? null };
-}
-
-export async function fetchCollectionPage(
-  page: number,
-  { sort = 'added', fetchImpl }: { sort?: CollectionSort; fetchImpl?: FetchLike } = {},
-): Promise<ParsedCollectionPage> {
-  return parseCollectionPage(await getJson(collectionPagePath(page, { sort }), fetchImpl));
 }

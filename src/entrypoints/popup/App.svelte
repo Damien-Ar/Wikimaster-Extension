@@ -1,16 +1,12 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { browser } from 'wxt/browser';
-  import { collectionResultText } from '@/lib/collection/format';
   import { db } from '@/lib/db';
   import { DEFAULT_SETTINGS, readSettings, updateSettings, type Settings } from '@/lib/settings';
-  import type { EnqueueResponse, LoadFirstPageResponse, Request, WorkerStatus } from '@/lib/messages';
+  import type { Request, WorkerStatus } from '@/lib/messages';
 
   let counts = $state(readCounts());
-  let loading = $state(false);
-  let status = $state<{ kind: 'ok' | 'error'; text: string } | null>(null);
   let worker = $state<WorkerStatus | null>(null);
-  let priceMessage = $state<{ kind: 'ok' | 'error'; text: string } | null>(null);
   let now = $state(Date.now());
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
 
@@ -26,24 +22,6 @@
 
   const send = <T,>(request: Request) => browser.runtime.sendMessage(request) as Promise<T>;
 
-  async function loadCollection() {
-    loading = true;
-    status = null;
-    try {
-      const res = await send<LoadFirstPageResponse>({ type: 'collection:load-first-page' });
-      if (res.ok) {
-        status = { kind: 'ok', text: collectionResultText(res.data) };
-      } else {
-        status = { kind: 'error', text: res.error };
-      }
-    } catch (err) {
-      status = { kind: 'error', text: err instanceof Error ? err.message : String(err) };
-    } finally {
-      loading = false;
-      counts = readCounts();
-    }
-  }
-
   // Les prix sont chargés par le job du service worker ; le popup suit la file.
   async function refreshWorker() {
     const before = worker?.queued;
@@ -54,14 +32,6 @@
   const timer = setInterval(refreshWorker, 1000);
   refreshWorker();
   onDestroy(() => clearInterval(timer));
-
-  async function loadPrices() {
-    const res = await send<EnqueueResponse>({ type: 'prices:enqueue-collection' });
-    priceMessage = res.ok
-      ? { kind: 'ok', text: res.data.added ? `${res.data.added} prix ajoutés à la file.` : 'Prix de la collection déjà à jour.' }
-      : { kind: 'error', text: res.error };
-    await refreshWorker();
-  }
 
   const PRIORITY_LABELS: Record<number, string> = { 0: 'inspectée', 1: 'à l’écran', 5: 'liste des familles', 10: 'collection' };
 
@@ -94,17 +64,6 @@
     <p class="error">Base indisponible : {err.message}</p>
   {/await}
 
-  <button onclick={loadCollection} disabled={loading}>
-    {loading ? 'Chargement…' : 'Charger la collection'}
-  </button>
-  {#if status}
-    <p class={status.kind}>{status.text}</p>
-  {/if}
-
-  <button onclick={loadPrices}>Charger les prix</button>
-  {#if priceMessage}
-    <p class={priceMessage.kind}>{priceMessage.text}</p>
-  {/if}
   {#if workerText(worker)}
     <p class={worker?.state === 'paused' ? 'error' : 'ok'}>{workerText(worker)}</p>
   {/if}
@@ -146,16 +105,6 @@
   ul {
     margin: 0 0 12px;
     padding-left: 18px;
-  }
-  button {
-    width: 100%;
-    margin-top: 8px;
-    padding: 6px 10px;
-    font: inherit;
-    cursor: pointer;
-  }
-  button:disabled {
-    cursor: progress;
   }
   p {
     margin: 6px 0 0;

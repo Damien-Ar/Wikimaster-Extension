@@ -60,13 +60,6 @@ export function enqueueCollectionCopies(db: WikiMasterDB, copies: readonly Pick<
   );
 }
 
-/** Met en file les prix de toute la collection. */
-export async function enqueueCollectionPrices(db: WikiMasterDB, options?: { now?: number; force?: boolean }) {
-  const requests: PriceRequest[] = [];
-  await db.copies.each((c) => requests.push({ card_id: c.card_id, rarity: c.rarity }));
-  return enqueuePrices(db, requests, PRIORITY.collection, options);
-}
-
 /**
  * Carte inspectée sur le site : son prix passe en tête de file, pour les raretés de ses exemplaires
  * (à défaut, celle du catalogue). Un prix à jour n'est pas redemandé.

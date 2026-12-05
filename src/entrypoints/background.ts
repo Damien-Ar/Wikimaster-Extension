@@ -1,5 +1,4 @@
 import { browser } from 'wxt/browser';
-import { loadFirstCollectionPage } from '@/lib/collection/load';
 import { db } from '@/lib/db';
 import { loadCollection } from '@/lib/collection/loadAll';
 import { buildDuplicates } from '@/lib/collection/duplicates';
@@ -24,10 +23,10 @@ import {
 } from '@/lib/families/families';
 import type { CollectionLoadOptions } from '@/lib/collection/loadAll';
 import type { Rarity } from '@/lib/db/schemas';
-import type { CollectionJob, CollectionStatus, EnqueueResponse, LoadFirstPageResponse, Request } from '@/lib/messages';
+import type { CollectionJob, CollectionStatus, Request } from '@/lib/messages';
 import { buildSaleData, forgetCard, forgetCopies, recordListing, recordSiteListing } from '@/lib/market/sale';
 import { pricesForShownCards } from '@/lib/prices/lookup';
-import { enqueueCollectionPrices, enqueueInspectedCard, enqueuePrices } from '@/lib/prices/queue';
+import { enqueueInspectedCard, enqueuePrices } from '@/lib/prices/queue';
 import { INITIAL_WORKER_STATE, PriceWorker, type WorkerState } from '@/lib/prices/worker';
 
 const ALARM = 'price-worker';
@@ -126,8 +125,6 @@ export default defineBackground(() => {
 
   browser.runtime.onMessage.addListener((message: Request, _sender, sendResponse) => {
     switch (message?.type) {
-      case 'collection:load-first-page':
-        return reply(loadFirstCollectionPage(db), sendResponse, 'chargement de la collection impossible');
       case 'collection:load':
         startCollectionLoad(message.options);
         return reply(collectionStatus(), sendResponse, 'chargement de la collection impossible');
@@ -135,15 +132,6 @@ export default defineBackground(() => {
         return reply(readLastLoads().then((lastLoads) => buildDuplicates(db, lastLoads)), sendResponse, 'doublons indisponibles');
       case 'collection:status':
         return reply(collectionStatus(), sendResponse, 'état du chargement indisponible');
-      case 'prices:enqueue-collection':
-        return reply(
-          enqueueCollectionPrices(db).then((added) => {
-            runWorker();
-            return { added } satisfies (EnqueueResponse & { ok: true })['data'];
-          }),
-          sendResponse,
-          'mise en file des prix impossible',
-        );
       case 'prices:enqueue':
         return reply(
           enqueuePrices(db, message.requests, message.priority).then((added) => {
