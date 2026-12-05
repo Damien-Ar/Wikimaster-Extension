@@ -222,6 +222,12 @@ export default defineContentScript({
       browser.runtime
         .sendMessage(message)
         .then((res: Response<{ enqueued: number; known: boolean }>) => {
+          // Prix en file : on redemande les badges affichés, pour que celui de la carte passe en « Prix… »
+          // puis suive le chargement (avant, une carte inconnue gardait « Prix ? » sans être suivie).
+          if (res?.ok && res.data.enqueued) {
+            seen = new WeakMap();
+            scan();
+          }
           if (res?.ok && !res.data.known && row === undefined) {
             const ask: FetchCardRequest = { source: PAGE_MESSAGE_SOURCE, type: 'fetch-card-request', card_id };
             window.postMessage(ask, location.origin);
