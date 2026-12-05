@@ -21,19 +21,21 @@ const when = (ms: number) =>
 export function badgeView(
   input: { card_id: string | null; price: Price | null; pending: boolean },
   now: number,
+  /** Infobulle d'un prix absent et non demandé (ex. carte du marché pas encore inspectée). */
+  notLoadedTitle = 'Prix indisponible.',
 ): BadgeView {
   const { card_id, price, pending } = input;
   if (!card_id) {
     return {
       text: 'Prix ?',
-      title: 'Carte inconnue de l’extension : charge la collection depuis le popup.',
+      title: notLoadedTitle === 'Prix indisponible.' ? 'Carte inconnue de l’extension : charge la collection depuis la barre.' : notLoadedTitle,
       variant: 'unknown',
     };
   }
   if (!price) {
     return pending
       ? { text: 'Prix…', title: 'Prix en attente de chargement.', variant: 'loading' }
-      : { text: 'Prix ?', title: 'Prix indisponible.', variant: 'unknown' };
+      : { text: 'Prix ?', title: notLoadedTitle, variant: 'unknown' };
   }
 
   const loaded = `Chargé le ${when(price.loaded_at)}${pending ? ' · mise à jour en attente' : ''}.`;

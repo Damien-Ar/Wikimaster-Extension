@@ -22,13 +22,15 @@ export type ShownCardPrice = {
 };
 
 /**
- * Retrouve les cartes affichées dans cards, renvoie leurs prix et met en file (priorité écran)
+ * Retrouve les cartes affichées dans cards, renvoie leurs prix et, si enqueue, met en file (priorité écran)
  * ceux qui manquent ou doivent être rechargés.
  */
 export async function pricesForShownCards(
   db: WikiMasterDB,
   shown: readonly ShownCard[],
   now: number = Date.now(),
+  /** false : on affiche seulement ce qui est en base (cartes du marché, avant inspection). */
+  { enqueue = true }: { enqueue?: boolean } = {},
 ): Promise<{ results: ShownCardPrice[]; enqueued: number }> {
   const names = [...new Set(shown.map((s) => normalizeTitle(s.name)))];
   const cards = await db.cards.where('name').anyOf(names).toArray();
@@ -54,7 +56,7 @@ export async function pricesForShownCards(
   const toLoad: PriceRequest[] = keys
     .filter((r) => needsReload(priceByKey.get(`${r.card_id}|${r.rarity}`) ?? undefined, now))
     .map((r) => ({ card_id: r.card_id, rarity: r.rarity }));
-  const enqueued = toLoad.length ? await enqueuePrices(db, toLoad, PRIORITY.visible, { now }) : 0;
+  const enqueued = enqueue && toLoad.length ? await enqueuePrices(db, toLoad, PRIORITY.visible, { now }) : 0;
 
   const queued = await db.price_queue.bulkGet(pairs);
   const pendingKeys = new Set(pairs.filter((_, i) => queued[i]).map(([c, r]) => `${c}|${r}`));

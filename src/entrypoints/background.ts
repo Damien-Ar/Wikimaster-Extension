@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { loadCollection } from '@/lib/collection/loadAll';
 import { applyPackOpening } from '@/lib/collection/packs';
 import { applyTagChanges } from '@/lib/collection/tags';
+import { recordAuctions } from '@/lib/market/auctions';
 import { knownWikipediaUrls } from '@/lib/cards/wikipedia';
 import type { CollectionLoadOptions } from '@/lib/collection/loadAll';
 import type { Rarity } from '@/lib/db/schemas';
@@ -136,7 +137,7 @@ export default defineBackground(() => {
         );
       case 'prices:for-cards':
         return reply(
-          pricesForShownCards(db, message.cards).then((data) => {
+          pricesForShownCards(db, message.cards, Date.now(), { enqueue: message.enqueue !== false }).then((data) => {
             runWorker();
             return data;
           }),
@@ -171,6 +172,15 @@ export default defineBackground(() => {
         return reply(forgetCopies(db, message.copy_ids), sendResponse, 'retrait des cartes défaussées impossible');
       case 'cards:wikipedia-urls':
         return reply(knownWikipediaUrls(db, message.names), sendResponse, 'liens Wikipédia indisponibles');
+      case 'market:seen':
+        return reply(
+          recordAuctions(db, message.response, { inspect: message.inspect }).then((result) => {
+            if (result.enqueued) runWorker();
+            return result;
+          }),
+          sendResponse,
+          'lecture du marché impossible',
+        );
       case 'sale:not-owned':
         return reply(forgetCard(db, message.card_id).then(() => null), sendResponse, 'mise à jour de la collection impossible');
       case 'prices:status':

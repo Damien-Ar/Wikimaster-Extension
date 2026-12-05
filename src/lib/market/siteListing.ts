@@ -277,3 +277,33 @@ export function isCardsDiscardedMessage(data: unknown): data is CardsDiscardedMe
     msg.copy_ids.every((id) => typeof id === 'string' && !!id)
   );
 }
+
+/** Réponse du marché lue par la page : liste d'enchères ou détail d'une enchère. */
+export type MarketSeenMessage = {
+  source: typeof PAGE_MESSAGE_SOURCE;
+  type: 'market-seen';
+  /** Page d'une enchère (inspection) plutôt que la liste. */
+  inspect: boolean;
+  response: unknown;
+};
+
+const AUCTION_DETAIL = /^\/api\/marketplace\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i;
+
+/** GET /api/marketplace (liste) ou /api/marketplace/{uuid} (détail). null si ce n'est ni l'un ni l'autre. */
+export function marketRead(method: string | undefined, url: string, origin: string): { inspect: boolean } | null {
+  if ((method ?? 'GET').toUpperCase() !== 'GET') return null;
+  try {
+    const parsed = new URL(url, origin);
+    if (parsed.origin !== origin) return null;
+    if (parsed.pathname.replace(/\/$/, '') === '/api/marketplace') return { inspect: false };
+    if (AUCTION_DETAIL.test(parsed.pathname)) return { inspect: true };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function isMarketSeenMessage(data: unknown): data is MarketSeenMessage {
+  const msg = data as Partial<MarketSeenMessage> | null;
+  return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'market-seen' && typeof msg.inspect === 'boolean' && msg.response !== undefined;
+}

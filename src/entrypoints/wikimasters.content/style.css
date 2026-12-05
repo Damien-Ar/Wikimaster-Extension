@@ -162,3 +162,14 @@
     font-size: 13px;
   }
 }
+
+/* Indicateur de chargement du prix moyen de l'enchère (spinner du legacy). */
+.wm-marketplace-average-loading::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 999px;
+  animation: wm-price-spin 0.75s linear infinite;
+}

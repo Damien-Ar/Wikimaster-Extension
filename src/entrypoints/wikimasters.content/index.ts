@@ -8,8 +8,14 @@ import SaleModal from './SaleModal.svelte';
 import { onCollectionLoaded, refreshCollection, stopCollectionPolling } from './collectionJob.svelte';
 import Toolbar from './Toolbar.svelte';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
-import type { PricesForCardsResponse, Request, Response } from '@/lib/messages';
-import { isCardsDiscardedMessage, isPackOpenedMessage, isSiteListingMessage, isTagsChangedMessage } from '@/lib/market/siteListing';
+import type { MarketSeenResponse, PricesForCardsResponse, Request, Response } from '@/lib/messages';
+import {
+  isCardsDiscardedMessage,
+  isMarketSeenMessage,
+  isPackOpenedMessage,
+  isSiteListingMessage,
+  isTagsChangedMessage,
+} from '@/lib/market/siteListing';
 import { wikipediaUrlFor } from '@/lib/cards/wikipedia';
 import { badgeView } from '@/lib/prices/display';
 import { normalizeTitle } from '@/lib/prices/lookup';
@@ -22,6 +28,11 @@ const BADGE_CLASS = 'wm-price-badge';
 const PENDING_POLL_MS = 5000;
 
 const isCollectionPage = () => location.pathname === '/collection' || location.pathname.startsWith('/collection/');
+const isMarketplacePage = () => location.pathname === '/marketplace' || location.pathname.startsWith('/marketplace/');
+const isAuctionPage = () => /^\/marketplace\/[0-9a-f-]{36}\/?$/i.test(location.pathname);
+/** Le prix d'une carte affichée est demandé à l'affichage seulement dans la collection ; sur le marché, à l'inspection. */
+const enqueueOnDisplay = () => isCollectionPage();
+const NOT_LOADED_ON_MARKET = 'Prix pas encore chargé : ouvre l’enchère pour le charger.';
 
 function readRarity(card: Element): Rarity | null {
   for (const el of card.querySelectorAll('div, span')) {
@@ -77,6 +88,38 @@ function ensureWikipediaButton(card: Element): HTMLAnchorElement | null {
   return button;
 }
 
+/** Bloc « Prix moyen » sous le titre d'une enchère (legacy : #wm-marketplace-average). */
+function renderAuctionAverage(result: ShownCardPrice) {
+  const h1 = document.querySelector('main h1') ?? document.querySelector('h1');
+  const titleBlock = h1?.parentElement?.parentElement;
+  if (!titleBlock) return;
+  let wrap = document.getElementById('wm-marketplace-average');
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.id = 'wm-marketplace-average';
+    wrap.className = 'wm-marketplace-average-wrap';
+    wrap.innerHTML =
+      '<div class="wm-marketplace-average-card"><div class="wm-marketplace-average-label-wrap">' +
+      '<span class="wm-marketplace-average-label">Prix moyen</span>' +
+      '<span class="wm-marketplace-average-rarity" data-role="rarity"></span></div>' +
+      '<span class="wm-marketplace-average-value" data-role="value"></span></div>';
+  }
+  if (titleBlock.nextElementSibling !== wrap) titleBlock.insertAdjacentElement('afterend', wrap);
+
+  const rarity = wrap.querySelector<HTMLElement>('[data-role="rarity"]')!;
+  rarity.textContent = result.rarity ? `Rareté ${result.rarity}` : '';
+  const value = wrap.querySelector<HTMLElement>('[data-role="value"]')!;
+  const view = badgeView(result, Date.now());
+  value.title = view.title;
+  if (view.variant === 'loading') {
+    value.className = 'wm-marketplace-average-value wm-marketplace-average-loading';
+    value.textContent = 'Chargement…';
+  } else {
+    value.className = 'wm-marketplace-average-value';
+    value.textContent = view.variant === 'price' || view.variant === 'stale' ? view.text.replace(/^Moy\. /, '') : view.variant === 'unsold' ? 'Invendue' : '—';
+  }
+}
+
 function renderBadge(card: Element, result: ShownCardPrice) {
   const title = card.querySelector('h3');
   let badge = card.querySelector<HTMLElement>(`.${BADGE_CLASS}`);
@@ -87,7 +130,7 @@ function renderBadge(card: Element, result: ShownCardPrice) {
   if (title && title.nextElementSibling !== badge) title.insertAdjacentElement('afterend', badge);
   else if (!title && !badge.parentElement) card.append(badge);
 
-  const view = badgeView(result, Date.now());
+  const view = badgeView(result, Date.now(), isMarketplacePage() ? NOT_LOADED_ON_MARKET : undefined);
   badge.dataset.variant = view.variant;
   badge.title = view.title;
   if (badge.textContent !== view.text) badge.textContent = view.text;
@@ -111,10 +154,48 @@ export default defineContentScript({
         message = { type: 'tags:changed', changes: event.data.changes };
       } else if (isCardsDiscardedMessage(event.data)) {
         message = { type: 'cards:discarded', copy_ids: event.data.copy_ids };
+      } else if (isMarketSeenMessage(event.data)) {
+        marketSeen(event.data.inspect, event.data.response);
+        return;
       }
       if (message) browser.runtime.sendMessage(message).catch((err) => console.warn('[WikiMasters] suivi du site impossible', err));
     };
     window.addEventListener('message', onPageMessage);
+
+    /** Réponse du marché (lue par la page, ou par nous) : cartes enregistrées, prix de l'enchère inspectée suivi. */
+    function marketSeen(inspect: boolean, response: unknown) {
+      const message: Request = { type: 'market:seen', inspect, response };
+      browser.runtime
+        .sendMessage(message)
+        .then((res: MarketSeenResponse) => {
+          if (!res?.ok) return;
+          // Les cartes du marché sont maintenant connues : on redemande leurs badges.
+          seen = new WeakMap();
+          scan();
+          const auction = inspect ? res.data.auctions[0] : undefined;
+          if (auction) {
+            currentAuction = { name: auction.name, rarity: auction.rarity, path: location.pathname };
+            void refreshAuction();
+          }
+        })
+        .catch((err) => console.warn('[WikiMasters] lecture du marché impossible', err));
+    }
+
+    // Page d'enchère affichée sans appel du site à /api/marketplace/{id} (rendu serveur) :
+    // on lit l'enchère nous-mêmes, une fois, comme le legacy.
+    let auctionRequestedFor: string | null = null;
+    function ensureAuctionRead() {
+      const path = location.pathname;
+      if (!isAuctionPage() || currentAuction?.path === path || auctionRequestedFor === path) return;
+      auctionRequestedFor = path;
+      setTimeout(() => {
+        if (location.pathname !== path || currentAuction?.path === path) return;
+        fetch(`/api${path.replace(/\/$/, '')}`, { credentials: 'include', headers: { accept: '*/*' } })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((json) => json && marketSeen(true, json))
+          .catch(() => {});
+      }, 2500);
+    }
 
     /** Cartes visibles en attente d'une demande au service worker. */
     const queued = new Set<Element>();
@@ -129,7 +210,7 @@ export default defineContentScript({
         if (card) shown.push({ el, card });
       }
       if (!shown.length) return;
-      const message: Request = { type: 'prices:for-cards', cards: shown.map((s) => s.card) };
+      const message: Request = { type: 'prices:for-cards', cards: shown.map((s) => s.card), enqueue: enqueueOnDisplay() };
       const res = (await browser.runtime.sendMessage(message)) as PricesForCardsResponse;
       if (!res?.ok) {
         console.warn('[WikiMasters] prix des cartes indisponibles', res?.error);
@@ -166,6 +247,23 @@ export default defineContentScript({
     );
 
     let seen = new WeakMap<Element, string>();
+
+    // Enchère inspectée : son prix est en file depuis la lecture de /api/marketplace/{id}.
+    let currentAuction: { name: string; rarity: Rarity; path: string } | null = null;
+    let auctionPending = false;
+    async function refreshAuction() {
+      if (!currentAuction || currentAuction.path !== location.pathname) return;
+      const message: Request = {
+        type: 'prices:for-cards',
+        cards: [{ name: currentAuction.name, rarity: currentAuction.rarity }],
+        enqueue: false,
+      };
+      const res = (await browser.runtime.sendMessage(message)) as PricesForCardsResponse;
+      const result = res?.ok ? res.data.results[0] : undefined;
+      if (!result) return;
+      renderAuctionAverage(result);
+      auctionPending = result.pending;
+    }
 
     // Une seule barre ; si le site redessine l'en-tête, on replace le même élément (son état est gardé).
     const toolbarHost = document.createElement('div');
@@ -229,13 +327,20 @@ export default defineContentScript({
         wikiTimer ??= setTimeout(upgradeWikipediaLinks, 200);
       }
 
-      if (!isCollectionPage()) {
-        toolbarHost.remove();
-        return;
+      if (!isAuctionPage() || currentAuction?.path !== location.pathname) {
+        document.getElementById('wm-marketplace-average')?.remove();
+        if (!isAuctionPage()) currentAuction = null;
       }
-      placeToolbar(toolbarHost);
-      for (const card of document.querySelectorAll(CARD_SELECTOR)) {
-        const name = card.querySelector('h3')?.textContent?.trim();
+
+      ensureAuctionRead();
+      if (isCollectionPage()) placeToolbar(toolbarHost);
+      else toolbarHost.remove();
+      if (!isCollectionPage() && !isMarketplacePage()) return;
+
+      for (const h3 of document.querySelectorAll('h3')) {
+        const card = h3.closest(CARD_SELECTOR) ?? h3.closest(ANY_CARD_SELECTOR);
+        if (!card) continue;
+        const name = h3.textContent?.trim();
         if (!name || seen.get(card) === name) continue;
         // Nouvelle carte, ou carte réutilisée par le site pour un autre titre.
         seen.set(card, name);
@@ -251,6 +356,7 @@ export default defineContentScript({
       const still = [...pending].filter((el) => el.isConnected);
       pending.clear();
       if (still.length) void request(still);
+      if (auctionPending) void refreshAuction();
     }, PENDING_POLL_MS);
 
     ctx.onInvalidated(() => {
@@ -263,7 +369,7 @@ export default defineContentScript({
       offLoaded();
       stopCollectionPolling();
       toolbarHost.remove();
-      document.querySelectorAll(`.${BADGE_CLASS}, .${WIKI_CLASS}`).forEach((b) => b.remove());
+      document.querySelectorAll(`.${BADGE_CLASS}, .${WIKI_CLASS}, #wm-marketplace-average`).forEach((b) => b.remove());
     });
   },
 });

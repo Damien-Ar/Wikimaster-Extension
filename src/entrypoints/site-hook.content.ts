@@ -1,6 +1,8 @@
 import {
   isListingCreation,
   isPackOpening,
+  marketRead,
+  type MarketSeenMessage,
   isDiscardRequest,
   parseDiscard,
   type CardsDiscardedMessage,
@@ -20,7 +22,8 @@ import {
  * - POST /api/marketplace : mise en vente faite dans l'interface du site ;
  * - /api/packs/open : paquet ouvert, ses cartes rejoignent la collection ;
  * - Supabase /rest/v1/user_card_tags et /rest/v1/tags : étiquettes ajoutées, retirées, créées ;
- * - POST /api/user-cards/{id}/discard et /api/user-cards/bulk-discard : exemplaires défaussés.
+ * - POST /api/user-cards/{id}/discard et /api/user-cards/bulk-discard : exemplaires défaussés ;
+ * - GET /api/marketplace et /api/marketplace/{id} : cartes vues sur le marché (et enchère inspectée).
  * Les ventes faites par le bouton de l'extension partent du monde isolé et ne passent pas ici.
  */
 export default defineContentScript({
@@ -62,6 +65,12 @@ export default defineContentScript({
       window.postMessage(message, origin);
     }
 
+    function reportMarket(inspect: boolean, responseJson: unknown) {
+      if (!responseJson) return;
+      const message: MarketSeenMessage = { source: PAGE_MESSAGE_SOURCE, type: 'market-seen', inspect, response: responseJson };
+      window.postMessage(message, origin);
+    }
+
     const originalFetch = window.fetch;
     window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
       const promise = originalFetch.call(this, input, init);
@@ -69,7 +78,14 @@ export default defineContentScript({
         const request = input instanceof Request ? input : null;
         const url = request ? request.url : String(input);
         const method = init?.method ?? request?.method;
-        if (isDiscardRequest(method, url, origin)) {
+        const market = marketRead(method, url, origin);
+        if (market) {
+          promise
+            .then(async (response) => {
+              if (response.ok) reportMarket(market.inspect, await response.clone().json().catch(() => null));
+            })
+            .catch(() => {});
+        } else if (isDiscardRequest(method, url, origin)) {
           const bodyPromise: Promise<unknown> =
             init?.body !== undefined ? Promise.resolve(init.body) : request ? request.clone().text() : Promise.resolve(null);
           promise
@@ -123,7 +139,21 @@ export default defineContentScript({
     proto.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
       try {
         const info = meta.get(this);
-        if (info && isDiscardRequest(info.method, info.url, origin)) {
+        const market = info ? marketRead(info.method, info.url, origin) : null;
+        if (market) {
+          this.addEventListener(
+            'load',
+            () => {
+              if (this.status < 200 || this.status >= 300) return;
+              try {
+                reportMarket(market.inspect, JSON.parse(this.responseText));
+              } catch {
+                // réponse non JSON
+              }
+            },
+            { once: true },
+          );
+        } else if (info && isDiscardRequest(info.method, info.url, origin)) {
           this.addEventListener(
             'load',
             () => {

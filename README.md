@@ -67,6 +67,13 @@ Les étiquettes passent par Supabase (`/rest/v1/user_card_tags` : POST = ajout, 
 Les défausses (`POST /api/user-cards/{id}/discard`, `POST /api/user-cards/bulk-discard` avec `{ card_ids }`) retirent les exemplaires de `copies` ;
 en cas de défausse partielle, seuls ceux que le site confirme sont retirés.
 
+## Prix sur le marché
+
+Sur `/marketplace`, les cartes reçoivent le même badge de prix, lu seulement dans la base (aucun chargement à l’affichage).
+Les réponses du marché lues par la page (`GET /api/marketplace`, `GET /api/marketplace/{id}`) enregistrent les cartes dans `cards`.
+L’inspection d’une enchère met son prix en file (rareté de l’exemplaire vendu, `snapshot_rarity`) et affiche le bloc « Prix moyen »
+du legacy sous le titre ; si le site n’a pas fait l’appel, l’extension lit l’enchère elle-même.
+
 ## Bouton Wikipédia
 
 Sur toutes les pages du site, chaque carte reçoit en haut à droite le bouton « W » de l’ancienne extension, qui ouvre l’article

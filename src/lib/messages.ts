@@ -2,6 +2,7 @@ import type { LoadResult } from './collection/load';
 import type { CollectionLoadOptions, CollectionLoadProgress, CollectionLoadResult } from './collection/loadAll';
 import type { Rarity } from './db/schemas';
 import type { recordListing } from './market/sale';
+import type { recordAuctions } from './market/auctions';
 import type { TagChanges } from './market/siteListing';
 import type { ShownCard, ShownCardPrice } from './prices/lookup';
 import type { PriceRequest } from './prices/queue';
@@ -19,7 +20,7 @@ export type Request =
   /** Met en file des prix précis (ex. cartes affichées). Réponse : EnqueueResponse. */
   | { type: 'prices:enqueue'; requests: PriceRequest[]; priority: number }
   /** Prix des cartes affichées sur le site ; met en file ceux à charger. Réponse : PricesForCardsResponse. */
-  | { type: 'prices:for-cards'; cards: ShownCard[] }
+  | { type: 'prices:for-cards'; cards: ShownCard[]; enqueue?: boolean }
   /** Réponse : WorkerStatus. */
   | { type: 'prices:status' }
   /** Données de la vente rapide ; met en file les prix à charger. Réponse : Response<SaleData>. */
@@ -36,6 +37,8 @@ export type Request =
   | { type: 'cards:discarded'; copy_ids: string[] }
   /** Liens Wikipédia connus pour ces titres. Réponse : Response<Record<titre normalisé, url>>. */
   | { type: 'cards:wikipedia-urls'; names: string[] }
+  /** Réponse du marché lue sur le site. Réponse : Response<ReturnType<typeof recordAuctions>>. */
+  | { type: 'market:seen'; inspect: boolean; response: unknown }
   /** Le site dit que la carte n'est plus possédée. Réponse : Response<null>. */
   | { type: 'sale:not-owned'; card_id: string };
 
@@ -43,6 +46,7 @@ export type Response<T> = { ok: true; data: T } | { ok: false; error: string };
 
 export type LoadFirstPageResponse = Response<LoadResult>;
 export type EnqueueResponse = Response<{ added: number }>;
+export type MarketSeenResponse = Response<Awaited<ReturnType<typeof recordAuctions>>>;
 export type PricesForCardsResponse = Response<{ results: ShownCardPrice[]; enqueued: number }>;
 export type { WorkerStatus };
 
