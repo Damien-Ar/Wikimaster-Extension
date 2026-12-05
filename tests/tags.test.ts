@@ -25,6 +25,17 @@ describe('appels Supabase sur les étiquettes', () => {
     expect(parseTagChanges('POST', LINKS, '{"autre":1}', null)).toBeNull();
   });
 
+  it('lit le retrait réel (trame de Damien)', () => {
+    const url = `${LINKS}?user_card_id=eq.0aafb7a6-d770-4ef7-88fd-9b29f98d8c7b&tag_id=eq.3f8b8f2f-9b17-48b5-8deb-037f6dfea6cd`;
+    expect(isTagRequest('DELETE', url)).toBe(true);
+    expect(parseTagChanges('DELETE', url, undefined, null)).toEqual({
+      add: [],
+      remove: [{ user_card_id: '0aafb7a6-d770-4ef7-88fd-9b29f98d8c7b', tag_id: '3f8b8f2f-9b17-48b5-8deb-037f6dfea6cd' }],
+      upsertTags: [],
+      deleteTagIds: [],
+    });
+  });
+
   it('lit un retrait par filtres PostgREST', () => {
     expect(parseTagChanges('DELETE', `${LINKS}?user_card_id=eq.c1&tag_id=eq.t1`, null, null)?.remove).toEqual([
       { user_card_id: 'c1', tag_id: 't1' },
