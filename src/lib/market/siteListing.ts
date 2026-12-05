@@ -333,3 +333,37 @@ export function isCardInspectedMessage(data: unknown): data is CardInspectedMess
   const msg = data as Partial<CardInspectedMessage> | null;
   return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'card-inspected' && typeof msg.card_id === 'string' && !!msg.card_id;
 }
+
+/** Colonnes lues pour enregistrer une carte du catalogue depuis Supabase. */
+export const CARD_COLUMNS = 'id,wikipedia_title,rarity,image_url,hide_image,wikipedia_url,category,atk,def';
+
+/** Extension → page : lire une carte inconnue sur Supabase avec la session du site. */
+export type FetchCardRequest = { source: typeof PAGE_MESSAGE_SOURCE; type: 'fetch-card-request'; card_id: string };
+/** Page → extension : ligne Supabase de la carte (ou null si la lecture a échoué). */
+export type CardFetchedMessage = { source: typeof PAGE_MESSAGE_SOURCE; type: 'card-fetched'; card_id: string; row: unknown };
+
+export function cardRowUrl(cardId: string): string {
+  return `${SUPABASE_ORIGIN}/rest/v1/cards?select=${CARD_COLUMNS}&id=eq.${encodeURIComponent(cardId)}`;
+}
+
+export function isFetchCardRequest(data: unknown): data is FetchCardRequest {
+  const msg = data as Partial<FetchCardRequest> | null;
+  return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'fetch-card-request' && typeof msg.card_id === 'string' && !!msg.card_id;
+}
+
+export function isCardFetchedMessage(data: unknown): data is CardFetchedMessage {
+  const msg = data as Partial<CardFetchedMessage> | null;
+  return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'card-fetched' && typeof msg.card_id === 'string' && 'row' in (msg ?? {});
+}
+
+/** En-têtes Supabase du site (apikey, Authorization) à reprendre pour nos propres lectures. */
+export function supabaseAuthHeaders(headers: HeadersInit | undefined): Record<string, string> | null {
+  if (!headers) return null;
+  const entries = headers instanceof Headers ? [...headers.entries()] : Array.isArray(headers) ? headers : Object.entries(headers);
+  const out: Record<string, string> = {};
+  for (const [name, value] of entries) {
+    const key = name.toLowerCase();
+    if (key === 'apikey' || key === 'authorization') out[key] = String(value);
+  }
+  return out.apikey ? out : null;
+}

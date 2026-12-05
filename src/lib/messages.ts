@@ -42,8 +42,11 @@ export type Request =
   | { type: 'cards:wikipedia-urls'; names: string[] }
   /** Réponse du marché lue sur le site. Réponse : Response<ReturnType<typeof recordAuctions>>. */
   | { type: 'market:seen'; inspect: boolean; response: unknown }
-  /** Carte inspectée sur le site : son prix passe en tête de file. Réponse : Response<number> (prix mis en file). */
-  | { type: 'cards:inspected'; card_id: string }
+  /**
+   * Carte inspectée sur le site : son prix passe en tête de file. row : ligne Supabase de la carte, lue par la page
+   * quand l'extension ne la connaissait pas. Réponse : Response<{ enqueued: number; known: boolean }>.
+   */
+  | { type: 'cards:inspected'; card_id: string; row?: unknown }
   /** Le site dit que la carte n'est plus possédée. Réponse : Response<null>. */
   | { type: 'sale:not-owned'; card_id: string }
   /** Réponse : Response<FamilySummary[]>. */

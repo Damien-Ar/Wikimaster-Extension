@@ -13,7 +13,10 @@ import Toolbar from './Toolbar.svelte';
 import { RARITIES, type Rarity } from '@/lib/db/schemas';
 import type { MarketSeenResponse, PricesForCardsResponse, Request, Response } from '@/lib/messages';
 import {
+  isCardFetchedMessage,
   isCardInspectedMessage,
+  PAGE_MESSAGE_SOURCE,
+  type FetchCardRequest,
   isCardsDiscardedMessage,
   isMarketSeenMessage,
   isPackOpenedMessage,
@@ -197,7 +200,12 @@ export default defineContentScript({
       } else if (isTagsChangedMessage(event.data)) {
         message = { type: 'tags:changed', changes: event.data.changes };
       } else if (isCardInspectedMessage(event.data)) {
-        message = { type: 'cards:inspected', card_id: event.data.card_id };
+        inspectCard(event.data.card_id);
+        return;
+      } else if (isCardFetchedMessage(event.data)) {
+        // Carte inconnue lue par la page : on la donne à l'extension, qui l'enregistre et met son prix en file.
+        if (event.data.row) inspectCard(event.data.card_id, event.data.row);
+        return;
       } else if (isCardsDiscardedMessage(event.data)) {
         message = { type: 'cards:discarded', copy_ids: event.data.copy_ids };
       } else if (isMarketSeenMessage(event.data)) {
@@ -207,6 +215,20 @@ export default defineContentScript({
       if (message) browser.runtime.sendMessage(message).catch((err) => console.warn('[WikiMasters] suivi du site impossible', err));
     };
     window.addEventListener('message', onPageMessage);
+
+    /** Carte inspectée : son prix passe en tête de file ; si l'extension ne la connaît pas, la page la lit d'abord. */
+    function inspectCard(card_id: string, row?: unknown) {
+      const message: Request = { type: 'cards:inspected', card_id, row };
+      browser.runtime
+        .sendMessage(message)
+        .then((res: Response<{ enqueued: number; known: boolean }>) => {
+          if (res?.ok && !res.data.known && row === undefined) {
+            const ask: FetchCardRequest = { source: PAGE_MESSAGE_SOURCE, type: 'fetch-card-request', card_id };
+            window.postMessage(ask, location.origin);
+          }
+        })
+        .catch((err) => console.warn('[WikiMasters] prix de la carte inspectée impossible', err));
+    }
 
     /** Réponse du marché (lue par la page, ou par nous) : cartes enregistrées, prix de l'enchère inspectée suivi. */
     function marketSeen(inspect: boolean, response: unknown) {

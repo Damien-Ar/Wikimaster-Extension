@@ -3,6 +3,11 @@ import {
   isPackOpening,
   inspectedCardId,
   type CardInspectedMessage,
+  cardRowUrl,
+  isFetchCardRequest,
+  supabaseAuthHeaders,
+  SUPABASE_ORIGIN,
+  type CardFetchedMessage,
   marketRead,
   type MarketSeenMessage,
   isDiscardRequest,
@@ -81,11 +86,28 @@ export default defineContentScript({
     }
 
     const originalFetch = window.fetch;
+
+    // Dernière session Supabase vue (apikey + Authorization) : sert à lire une carte que l'extension ne connaît pas.
+    let supabaseHeaders: Record<string, string> | null = null;
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || event.origin !== origin || !isFetchCardRequest(event.data)) return;
+      const { card_id } = event.data;
+      const answer = (row: unknown) => {
+        const message: CardFetchedMessage = { source: PAGE_MESSAGE_SOURCE, type: 'card-fetched', card_id, row };
+        window.postMessage(message, origin);
+      };
+      if (!supabaseHeaders) return answer(null);
+      originalFetch(cardRowUrl(card_id), { headers: { ...supabaseHeaders, accept: 'application/json' } })
+        .then((res) => (res.ok ? res.json() : null))
+        .then(answer, () => answer(null));
+    });
+
     window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
       const promise = originalFetch.call(this, input, init);
       try {
         const request = input instanceof Request ? input : null;
         const url = request ? request.url : String(input);
+        if (url.startsWith(SUPABASE_ORIGIN)) supabaseHeaders = supabaseAuthHeaders(init?.headers ?? request?.headers) ?? supabaseHeaders;
         const method = init?.method ?? request?.method;
         const market = marketRead(method, url, origin);
         const inspected = inspectedCardId(method, url);

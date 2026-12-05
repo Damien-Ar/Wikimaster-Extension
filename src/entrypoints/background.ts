@@ -6,6 +6,7 @@ import { applyPackOpening } from '@/lib/collection/packs';
 import { applyTagChanges } from '@/lib/collection/tags';
 import { recordAuctions } from '@/lib/market/auctions';
 import { knownWikipediaUrls } from '@/lib/cards/wikipedia';
+import { cardFromSupabaseRow } from '@/lib/cards/supabaseCard';
 import { searchCatalog } from '@/lib/cards/catalog';
 import {
   addCardsToFamily,
@@ -195,7 +196,11 @@ export default defineBackground(() => {
         );
       case 'cards:inspected':
         return reply(
-          enqueueInspectedCard(db, message.card_id).then(async (enqueued) => {
+          (async () => {
+            const row = message.row !== undefined ? cardFromSupabaseRow(message.row, Date.now()) : null;
+            if (row && row.card_id === message.card_id) await db.cards.put(row);
+            return enqueueInspectedCard(db, message.card_id);
+          })().then(async (enqueued) => {
             // Diagnostic : pourquoi rien n'a été mis en file (carte inconnue, prix jugé à jour…).
             const [card, prices, copies] = await Promise.all([
               db.cards.get(message.card_id),
@@ -207,7 +212,7 @@ export default defineBackground(() => {
               { card_id: message.card_id, connue: !!card, exemplaires: copies, prix: prices },
             );
             if (enqueued) runWorker();
-            return enqueued;
+            return { enqueued, known: !!card };
           }),
           sendResponse,
           'chargement du prix de la carte impossible',
