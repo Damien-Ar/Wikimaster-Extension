@@ -7,8 +7,6 @@ import { familySchema, type Card, type Family } from '../db/schemas';
  */
 
 export const FAMILY_NAME_MAX = 80;
-/** Nombre de résultats renvoyés par la recherche de cartes connues. */
-export const CARD_SEARCH_LIMIT = 40;
 
 /** owned : au moins un exemplaire ; listed : aucun exemplaire mais une vente en cours ; missing : ni l'un ni l'autre. */
 export type FamilyCardStatus = 'owned' | 'listed' | 'missing';
@@ -43,8 +41,6 @@ export type FamilyDetail = {
   cover: CardPreview | null;
 };
 
-export type CardSearchResult = { card: CardPreview; copies: number; in_family: boolean };
-
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'fr');
 
 /** Nom propre : espaces réduits, longueur limitée. Lève une erreur s'il est vide. */
@@ -52,16 +48,6 @@ export function cleanFamilyName(name: string): string {
   const clean = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, FAMILY_NAME_MAX).trim();
   if (!clean) throw new Error('Donne un nom à la famille.');
   return clean;
-}
-
-/** Texte comparable : sans accents, minuscules, ponctuation réduite à des espaces. */
-export function searchKey(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLocaleLowerCase('fr')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
 }
 
 const preview = ({ card_id, name, rarity, image_url, hide_image }: Card): CardPreview => ({ card_id, name, rarity, image_url, hide_image });
@@ -227,36 +213,4 @@ export function setFamilyCover(db: WikiMasterDB, familyId: string, cardId: strin
     if (cardId !== null && !family.card_ids.includes(cardId)) throw new Error('Cette carte n’est pas dans la famille.');
     family.cover_card_id = cardId;
   });
-}
-
-/**
- * Recherche par nom dans les cartes connues de l'extension (collection et cartes vues sur le marché).
- * Les noms qui commencent par la recherche passent en premier, puis les cartes possédées.
- */
-export async function searchKnownCards(
-  db: WikiMasterDB,
-  query: string,
-  { familyId = null, limit = CARD_SEARCH_LIMIT }: { familyId?: string | null; limit?: number } = {},
-): Promise<CardSearchResult[]> {
-  const key = searchKey(query);
-  if (key.length < 2) return [];
-  const matches: { card: Card; prefix: boolean }[] = [];
-  await db.cards.each((card) => {
-    const name = searchKey(card.name);
-    const at = name.indexOf(key);
-    if (at >= 0) matches.push({ card, prefix: at === 0 });
-  });
-  const [own, family] = await Promise.all([
-    ownership(
-      db,
-      matches.map((m) => m.card.card_id),
-    ),
-    familyId ? db.families.get(familyId) : undefined,
-  ]);
-  const inFamily = new Set(family?.card_ids ?? []);
-  return matches
-    .map(({ card, prefix }) => ({ card, prefix, copies: own.copies.get(card.card_id)?.copies ?? 0 }))
-    .sort((a, b) => Number(b.prefix) - Number(a.prefix) || Number(b.copies > 0) - Number(a.copies > 0) || byName(a.card, b.card))
-    .slice(0, limit)
-    .map(({ card, copies }) => ({ card: preview(card), copies, in_family: inFamily.has(card.card_id) }));
 }

@@ -1,7 +1,9 @@
 import type { LoadResult } from './collection/load';
 import type { CollectionLoadOptions, CollectionLoadProgress, CollectionLoadResult } from './collection/loadAll';
 import type { Rarity } from './db/schemas';
-export type { CardSearchResult, FamilyDetail, FamilySummary } from './families/families';
+export type { FamilyDetail, FamilySummary } from './families/families';
+import type { CatalogQuery, searchCatalog } from './cards/catalog';
+export type CatalogSearchResponse = Awaited<ReturnType<typeof searchCatalog>>;
 import type { recordListing } from './market/sale';
 import type { recordAuctions } from './market/auctions';
 import type { TagChanges } from './market/siteListing';
@@ -58,8 +60,8 @@ export type Request =
   | { type: 'families:remove-card'; family_id: string; card_id: string }
   /** card_id null : image automatique. Réponse : Response<null>. */
   | { type: 'families:set-cover'; family_id: string; card_id: string | null }
-  /** Cartes connues de l'extension dont le nom contient query. Réponse : Response<CardSearchResult[]>. */
-  | { type: 'cards:search'; query: string; family_id: string | null };
+  /** Une page du catalogue du site (/api/cards), enregistrée dans cards. Réponse : Response<CatalogSearchResponse>. */
+  | { type: 'cards:search-catalog'; search: CatalogQuery; family_id: string | null };
 
 export type Response<T> = { ok: true; data: T } | { ok: false; error: string };
 

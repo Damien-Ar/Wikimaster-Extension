@@ -1,18 +1,28 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { CardSearchResult } from '@/lib/families/families';
+  import { SITE_RARITY_ORDER, type CatalogQuery, type CatalogResult } from '@/lib/cards/catalog';
+  import type { Rarity } from '@/lib/db/schemas';
+  import type { CatalogSearchResponse } from '@/lib/messages';
   import { errorText, send } from './familiesRoute';
 
-  // Sélecteur de cartes (fenêtre « Ajouter des cartes » de l'ancienne extension).
-  // Pour l'instant il cherche seulement dans les cartes connues de l'extension, sans appel au site.
+  // Sélecteur de cartes (fenêtre « Ajouter des cartes » de l'ancienne extension) :
+  // recherche dans le catalogue du site, triée par nom, filtres raretés et liste de souhaits comme sur le site.
   let { familyId, onChanged, onClose }: { familyId: string; onChanged: () => void; onClose: () => void } = $props();
 
+  const MIN_LENGTH = 2;
+
   let query = $state('');
-  let results = $state<CardSearchResult[] | null>(null);
+  let rarities = $state<Rarity[]>([]);
+  let wishlist = $state(false);
+  /** Dernière recherche aboutie (texte figé au moment de l'envoi) ; null avant la première. */
+  let current = $state<CatalogQuery | null>(null);
+  let results = $state<CatalogResult[] | null>(null);
+  let hasMore = $state(false);
   let error = $state<string | null>(null);
   let loading = $state(false);
   let busy = $state<Record<string, boolean>>({});
   let input: HTMLInputElement | undefined = $state();
+  let list: HTMLDivElement | undefined = $state();
 
   onMount(() => {
     input?.focus();
@@ -21,35 +31,44 @@
     return () => document.removeEventListener('keydown', onKey);
   });
 
-  // Recherche au fil de la frappe, 200 ms après la dernière touche ; une réponse périmée est ignorée.
+  const canSearch = $derived(query.trim().length >= MIN_LENGTH || wishlist);
+
   let searchId = 0;
-  $effect(() => {
-    const text = query.trim();
-    const id = ++searchId;
-    if (text.length < 2) {
-      results = null;
-      loading = false;
+  /** base : recherche affichée dont on change seulement la page (le texte tapé depuis est ignoré). */
+  async function search(page = 0, base: CatalogQuery | null = null) {
+    if (!base && !canSearch) {
+      error = `Entre au moins ${MIN_LENGTH} caractères, ou active la liste de souhaits.`;
       return;
     }
+    const request: CatalogQuery = base ? { ...base, page } : { query: query.trim(), rarities: [...rarities], wishlist, page };
+    const id = ++searchId;
     loading = true;
-    const timer = setTimeout(() => {
-      send<CardSearchResult[]>({ type: 'cards:search', query: text, family_id: familyId })
-        .then((found) => {
-          if (id !== searchId) return;
-          results = found;
-          error = null;
-        })
-        .catch((err) => {
-          if (id === searchId) error = errorText(err);
-        })
-        .finally(() => {
-          if (id === searchId) loading = false;
-        });
-    }, 200);
-    return () => clearTimeout(timer);
-  });
+    error = null;
+    try {
+      const found = await send<CatalogSearchResponse>({ type: 'cards:search-catalog', search: request, family_id: familyId });
+      if (id !== searchId) return;
+      current = request;
+      results = found.results;
+      hasMore = found.hasMore;
+      if (list) list.scrollTop = 0;
+    } catch (err) {
+      if (id === searchId) error = `Erreur de recherche : ${errorText(err)}`;
+    } finally {
+      if (id === searchId) loading = false;
+    }
+  }
 
-  async function toggle(result: CardSearchResult) {
+  /** Un filtre changé relance la recherche depuis la première page, si elle peut partir. */
+  function refilter() {
+    if (canSearch) void search(0);
+  }
+
+  function toggleRarity(rarity: Rarity) {
+    rarities = rarities.includes(rarity) ? rarities.filter((r) => r !== rarity) : [...rarities, rarity];
+    refilter();
+  }
+
+  async function toggle(result: CatalogResult) {
     const id = result.card.card_id;
     busy[id] = true;
     error = null;
@@ -67,11 +86,11 @@
 
   const status = $derived.by(() => {
     if (error) return error;
-    if (query.trim().length < 2) return 'Tape au moins 2 lettres du nom de la carte.';
-    if (loading && !results) return 'Recherche…';
-    if (!results) return '';
+    if (loading) return 'Recherche…';
+    if (!results || !current) return 'Cherche dans toutes les cartes du jeu, triées par nom.';
     const n = results.length;
-    return n ? `${n} carte${n > 1 ? 's' : ''} trouvée${n > 1 ? 's' : ''}` : '';
+    if (!n) return '';
+    return `${n} carte${n > 1 ? 's' : ''} • page ${current.page + 1}${hasMore ? '' : ' (dernière)'}`;
   });
 </script>
 
@@ -81,19 +100,65 @@
     <div class="wm-family-picker-head">
       <div>
         <h2>Ajouter des cartes</h2>
-        <span>Cartes connues de l’extension : ta collection et les cartes vues sur le marché.</span>
+        <span>Toutes les cartes du jeu, possédées ou non.</span>
       </div>
       <button type="button" class="wm-family-secondary" onclick={onClose}>Fermer</button>
     </div>
-    <div class="wm-family-picker-search">
+    <form
+      class="wm-family-picker-search"
+      onsubmit={(event) => {
+        event.preventDefault();
+        void search(0);
+      }}
+    >
       <input bind:this={input} bind:value={query} type="search" placeholder="Nom de la carte" autocomplete="off" />
+      <button type="submit" class="wm-family-primary" disabled={loading}>Rechercher</button>
+    </form>
+    <div class="wm-family-picker-filters">
+      <button
+        type="button"
+        class="wm-family-wishlist-chip"
+        class:is-active={wishlist}
+        aria-pressed={wishlist}
+        onclick={() => {
+          wishlist = !wishlist;
+          refilter();
+        }}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"></path>
+        </svg>
+        Liste de souhaits
+      </button>
+      {#each SITE_RARITY_ORDER as rarity (rarity)}
+        <button
+          type="button"
+          class="wm-family-rarity-chip"
+          class:is-active={rarities.includes(rarity)}
+          aria-pressed={rarities.includes(rarity)}
+          style:--wm-chip-color={`var(--color-rarity-${rarity.toLowerCase()})`}
+          onclick={() => toggleRarity(rarity)}
+        >
+          {rarity}
+        </button>
+      {/each}
+      {#if rarities.length}
+        <button
+          type="button"
+          class="wm-family-rarity-reset"
+          onclick={() => {
+            rarities = [];
+            refilter();
+          }}
+        >
+          × Réinitialiser rareté
+        </button>
+      {/if}
     </div>
     <div class="wm-family-picker-status" data-mode={error ? 'error' : loading ? 'loading' : undefined}>{status}</div>
-    <div class="wm-family-picker-results">
-      {#if results && !results.length}
-        <div class="wm-family-picker-empty">
-          Aucune carte connue ne correspond. Charge ta collection ou ouvre la carte sur le marché pour que l’extension la connaisse.
-        </div>
+    <div class="wm-family-picker-results" bind:this={list}>
+      {#if results && !results.length && !loading}
+        <div class="wm-family-picker-empty">Aucune carte ne correspond à cette recherche.</div>
       {/if}
       {#each results ?? [] as result (result.card.card_id)}
         {@const card = result.card}
@@ -120,5 +185,26 @@
         </div>
       {/each}
     </div>
+    {#if current && (current.page > 0 || hasMore)}
+      <div class="wm-family-picker-pagination">
+        <button
+          type="button"
+          class="wm-family-picker-page-nav"
+          disabled={loading || current.page === 0}
+          onclick={() => current && search(current.page - 1, current)}
+        >
+          ← Précédente
+        </button>
+        <span class="wm-family-picker-page-label">Page {current.page + 1}</span>
+        <button
+          type="button"
+          class="wm-family-picker-page-nav"
+          disabled={loading || !hasMore}
+          onclick={() => current && search(current.page + 1, current)}
+        >
+          Suivante →
+        </button>
+      </div>
+    {/if}
   </div>
 </div>

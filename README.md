@@ -82,12 +82,14 @@ dans un nouvel onglet sans ouvrir la carte. Le lien vient de `cards.wikipedia_ur
 ## Familles
 
 Le menu du site reçoit un lien « Familles » après « Collection ». Il ouvre, sans recharger le site, la page
-`/global-collection?wm=familles` rendue par l’extension dans le `<main>` (le reste du `<main>` est masqué) :
+`/collection?wm=familles` rendue par l’extension dans le `<main>` (le reste du `<main>` est masqué) :
 liste des familles (image, progression), création, puis inspection d’une famille (`&famille=<id>`) avec les filtres
 Toutes / Possédées / En vente / Manquantes. En mode édition : ajout de cartes, retrait, choix de l’image, renommage et suppression.
 Une famille référence des cartes par `card_id`, quelle que soit la rareté de l’exemplaire possédé. La possession est calculée
 dans la base (`copies`, et `listings` actives pour « En vente », qui compte comme possédée) : aucun appel au site.
-L’ajout de cartes cherche pour l’instant dans `cards`, c’est-à-dire la collection et les cartes vues sur le marché.
+L’ajout de cartes cherche dans le catalogue du site (`GET /api/cards?page=…&q=…&rarity=…&sort=name[&wishlist=1]`, toujours trié
+par nom, `searchHasMore` pour la page suivante) avec les filtres du site : liste de souhaits et raretés. Chaque page lue
+enregistre ses cartes dans `cards` ; la recherche part d’un clic ou d’un changement de filtre, jamais à la frappe.
 Logique dans `src/lib/families/families.ts`.
 
 ## Base de données (Dexie, base `wikimaster`)

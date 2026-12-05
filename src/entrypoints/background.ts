@@ -6,6 +6,7 @@ import { applyPackOpening } from '@/lib/collection/packs';
 import { applyTagChanges } from '@/lib/collection/tags';
 import { recordAuctions } from '@/lib/market/auctions';
 import { knownWikipediaUrls } from '@/lib/cards/wikipedia';
+import { searchCatalog } from '@/lib/cards/catalog';
 import {
   addCardsToFamily,
   createFamily,
@@ -14,7 +15,6 @@ import {
   listFamilies,
   removeCardFromFamily,
   renameFamily,
-  searchKnownCards,
   setFamilyCover,
 } from '@/lib/families/families';
 import type { CollectionLoadOptions } from '@/lib/collection/loadAll';
@@ -210,8 +210,8 @@ export default defineBackground(() => {
         return reply(removeCardFromFamily(db, message.family_id, message.card_id), sendResponse, 'retrait de la carte impossible');
       case 'families:set-cover':
         return reply(setFamilyCover(db, message.family_id, message.card_id).then(() => null), sendResponse, 'choix de l’image impossible');
-      case 'cards:search':
-        return reply(searchKnownCards(db, message.query, { familyId: message.family_id }), sendResponse, 'recherche de cartes impossible');
+      case 'cards:search-catalog':
+        return reply(searchCatalog(db, message.search, { familyId: message.family_id }), sendResponse, 'recherche de cartes impossible');
       case 'prices:status':
         worker.status().then(sendResponse);
         return true;

@@ -30,7 +30,9 @@ const BADGE_CLASS = 'wm-price-badge';
 /** Tant qu'un prix est en file, on redemande son état à ce rythme. */
 const PENDING_POLL_MS = 5000;
 
-const isCollectionPage = () => location.pathname === '/collection' || location.pathname.startsWith('/collection/');
+/** Page collection du site ; la page Familles (/collection?wm=familles) n'en fait pas partie. */
+const isCollectionPage = () =>
+  (location.pathname === '/collection' || location.pathname.startsWith('/collection/')) && !isFamiliesRoute();
 const isMarketplacePage = () => location.pathname === '/marketplace' || location.pathname.startsWith('/marketplace/');
 const isAuctionPage = () => /^\/marketplace\/[0-9a-f-]{36}\/?$/i.test(location.pathname);
 /** Le prix d'une carte affichée est demandé à l'affichage seulement dans la collection ; sur le marché, à l'inspection. */

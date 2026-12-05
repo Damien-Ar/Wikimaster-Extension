@@ -9,7 +9,6 @@ import {
   listFamilies,
   removeCardFromFamily,
   renameFamily,
-  searchKnownCards,
   setFamilyCover,
 } from '../src/lib/families/families';
 
@@ -124,20 +123,5 @@ describe('familles', () => {
     await addCardsToFamily(db, 'f1', ['louvre', 'eiffel']);
     await addCardsToFamily(db, 'f2', ['louvre']);
     expect((await db.families.where('card_ids').equals('louvre').primaryKeys()).sort()).toEqual(['f1', 'f2']);
-  });
-
-  it('cherche dans les cartes connues, sans accents, préfixes et possédées d’abord', async () => {
-    await createFamily(db, 'Paris', { id: 'f1' });
-    await addCardsToFamily(db, 'f1', ['eiffel']);
-    expect(await searchKnownCards(db, 'e')).toEqual([]);
-    const results = await searchKnownCards(db, 'TRI', { familyId: 'f1' });
-    expect(results.map((r) => r.card.card_id)).toEqual(['arc']);
-    const etoile = await searchKnownCards(db, 'et', { familyId: 'f1' });
-    expect(etoile.map((r) => [r.card.card_id, r.in_family])).toEqual([['etoile', false]]);
-    const tour = await searchKnownCards(db, 'eiffel', { familyId: 'f1' });
-    expect(tour).toEqual([{ card: expect.objectContaining({ card_id: 'eiffel' }), copies: 0, in_family: true }]);
-    const de = await searchKnownCards(db, 'de');
-    // Aucune ne commence par « de » : la carte possédée d'abord.
-    expect(de.map((r) => r.card.card_id)).toEqual(['arc', 'etoile']);
   });
 });

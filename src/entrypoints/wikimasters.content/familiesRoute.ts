@@ -2,10 +2,11 @@ import { browser } from 'wxt/browser';
 import type { Request, Response } from '@/lib/messages';
 
 /**
- * Route de la page Familles : /global-collection?wm=familles[&famille=<id>], comme l'ancienne extension.
+ * Route de la page Familles : /collection?wm=familles[&famille=<id>].
  * La page est rendue par l'extension dans le <main> du site ; le reste du <main> est masqué.
+ * /collection plutôt que /global-collection (ancienne extension), plus lente à charger.
  */
-export const FAMILIES_PATH = '/global-collection';
+export const FAMILIES_PATH = '/collection';
 /** Signalé à chaque changement de route fait par l'extension (history.pushState ne déclenche aucun évènement). */
 export const ROUTE_EVENT = 'wm-families-route';
 /** Signalé quand la collection de l'extension a changé : la page relit ses données. */
@@ -38,10 +39,33 @@ export function goToFamilies(familyId: string | null = null, { replace = false }
   window.dispatchEvent(new Event(ROUTE_EVENT));
 }
 
-/** Envoie une demande au service worker ; lève une erreur lisible en cas d'échec. */
+const RETRY_DELAYS_MS = [300, 1000, 2500];
+
+/**
+ * Envoie une demande au service worker ; lève une erreur lisible en cas d'échec.
+ * Sans réponse (service worker en train de démarrer ou de se recharger), la demande est renvoyée quelques fois.
+ */
 export async function send<T>(request: Request): Promise<T> {
-  const res = (await browser.runtime.sendMessage(request)) as Response<T>;
-  if (!res?.ok) throw new Error(res?.error ?? 'Extension indisponible : recharge la page.');
+  let res: Response<T> | undefined;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      res = (await browser.runtime.sendMessage(request)) as Response<T> | undefined;
+    } catch (err) {
+      // Extension rechargée : ce script n'est plus relié à elle, seul un rechargement de l'onglet aide.
+      if (/context invalidated/i.test(errorText(err))) throw new Error('Extension rechargée : recharge la page.');
+      if (attempt >= RETRY_DELAYS_MS.length) throw err;
+      res = undefined;
+    }
+    if (res || attempt >= RETRY_DELAYS_MS.length) break;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+  }
+  if (!res) {
+    // Vu après un redémarrage du navigateur : il relance l'ancien service worker gardé en cache, qui ne connaît
+    // pas encore cette demande. Recharger l'extension charge le nouveau.
+    console.warn('[WikiMasters] aucune réponse du service worker pour', request.type);
+    throw new Error('Le service worker de l’extension n’est pas à jour : recharge l’extension (Alt+R avec npm run dev), puis la page.');
+  }
+  if (!res.ok) throw new Error(res.error);
   return res.data;
 }
 

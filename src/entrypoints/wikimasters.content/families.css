@@ -1341,3 +1341,87 @@ html.wm-families-route main > :not(#wm-families-page) {
 .wm-family-native-card > .wm-wikipedia-card-button {
   top: 34px;
 }
+
+/* Filtres du sélecteur de cartes : liste de souhaits et raretés, comme les puces du site. */
+.wm-family-picker-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 18px 10px;
+}
+
+.wm-family-wishlist-chip,
+.wm-family-rarity-chip,
+.wm-family-rarity-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: 120ms ease;
+}
+
+.wm-family-wishlist-chip {
+  padding: 4px 12px;
+  border-color: var(--color-border);
+  color: var(--wm-family-muted);
+}
+
+.wm-family-wishlist-chip:hover,
+.wm-family-wishlist-chip.is-active {
+  border-color: rgba(52, 211, 153, 0.6);
+  color: rgb(110, 231, 183);
+}
+
+.wm-family-wishlist-chip.is-active {
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.wm-family-rarity-chip {
+  min-width: 38px;
+  justify-content: center;
+  padding: 4px 10px;
+  color: color-mix(in srgb, var(--wm-chip-color, currentColor) 55%, transparent);
+}
+
+.wm-family-rarity-chip:hover {
+  color: var(--wm-chip-color, currentColor);
+}
+
+.wm-family-rarity-chip.is-active {
+  border-color: var(--wm-chip-color, currentColor);
+  background: color-mix(in srgb, var(--wm-chip-color, currentColor) 14%, transparent);
+  color: var(--wm-chip-color, currentColor);
+}
+
+.wm-family-rarity-reset {
+  padding: 4px 8px;
+  color: var(--wm-family-muted);
+  font-weight: 600;
+}
+
+.wm-family-rarity-reset:hover {
+  color: var(--color-foreground);
+}
+
+.wm-family-picker-page-label {
+  padding: 0 8px;
+  color: var(--wm-family-muted);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.wm-family-wishlist-chip:focus-visible,
+.wm-family-rarity-chip:focus-visible,
+.wm-family-rarity-reset:focus-visible,
+.wm-family-picker-page-nav:focus-visible {
+  outline: 2px solid rgba(192, 132, 252, 0.72);
+  outline-offset: 2px;
+}
