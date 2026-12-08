@@ -60,7 +60,7 @@
         Choisis les raretés à lire dans ta collection. Les prix des cartes lues sont ensuite chargés en arrière-plan.
       </p>
       <p class="wm-rarity-tip">
-        Sans « Relire toute la collection », la lecture s’arrête dès qu’elle retrouve des cartes déjà connues.
+        Sans « Relire toute la collection », la lecture s’arrête à la première page dont toutes les cartes sont déjà connues.
       </p>
 
       <div class="wm-rarity-presets">

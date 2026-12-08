@@ -44,8 +44,8 @@ Les prix manquants passent en tête de file ; le badge se met à jour à leur ar
 La même page affiche sous l’en-tête « Collection » la barre d’action de l’ancienne extension. Son bouton « Charger la collection »
 ouvre la modale de l’ancienne extension : choix des raretés (préréglages Rares / Courantes / Toutes) et option « Relire toute la collection ».
 Le service worker lit alors les pages (`sort=added`, un `rarity=` par rareté, aucun si toutes sont choisies), une à la fois avec 1 à 2 s d’écart,
-pause de 2 min sur limite du site. Sans relecture complète, il s’arrête aux exemplaires déjà connus si le compte tombe juste ;
-une lecture complète retire les exemplaires disparus (vendus, échangés). Les prix des cartes lues passent en file au fil des pages.
+pause de 2 min sur limite du site. Sans relecture complète, il s’arrête sur la première page complète dont toutes les cartes sont déjà connues
+(une page où des connues se mêlent à des nouvelles ne l’arrête pas) ; une lecture allant jusqu’à la dernière page retire les exemplaires disparus (vendus, échangés). Les prix des cartes lues passent en file au fil des pages.
 
 ## Vente rapide (« Plus chères »)
 

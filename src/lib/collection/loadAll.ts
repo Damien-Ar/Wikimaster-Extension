@@ -31,7 +31,7 @@ export type CollectionLoadProgress = {
 export type CollectionLoadResult = CollectionLoadProgress & {
   rarities: Rarity[];
   total: number | null;
-  /** Arrêt anticipé : la suite des pages ne contient que des exemplaires déjà connus. */
+  /** Arrêt anticipé sur une page complète dont tous les exemplaires étaient déjà connus. */
   stoppedOnKnown: boolean;
   /** Toutes les pages des raretés choisies ont été lues. */
   reachedEnd: boolean;
@@ -55,9 +55,11 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
  * Lit la collection triée par date d'ajout (plus récentes d'abord), filtrée sur les raretés choisies,
  * une page à la fois avec 1 à 2 s d'écart, et l'écrit au fil de l'eau ; les prix passent en file.
  *
- * Mode incrémental (sans fullReload) : arrêt dès qu'une page se termine par des exemplaires déjà connus,
- * si « connus + nouveaux » tombe juste sur le total du site. Sinon on lit jusqu'au bout, et une lecture
- * complète retire de la base les exemplaires de ces raretés que le site n'a plus.
+ * Mode incrémental (sans fullReload) : arrêt sur la première page complète dont tous les exemplaires sont
+ * déjà en base. Une page où des connues se mêlent à des nouvelles ne l'arrête pas. Pas de contrôle du total
+ * ni de l'ordre des dates : des exemplaires disparus du site restent souvent en base (ventes, échanges) et
+ * un exemplaire revenu peut garder une date décalée, ce qui empêchait l'arrêt dans presque tous les cas.
+ * Seule une lecture allant jusqu'à la dernière page retire de la base les exemplaires que le site n'a plus.
  */
 export async function loadCollection(
   db: WikiMasterDB,
@@ -109,8 +111,6 @@ export async function loadCollection(
   const seen = new Set<string>();
   let pageSize = 0;
   let total: number | null = null;
-  let previousAddedAt: number | null = null;
-  let earlyStopAllowed = !options.fullReload;
   let stoppedOnKnown = false;
   let reachedEnd = false;
   let pricesQueued = 0;
@@ -136,20 +136,12 @@ export async function loadCollection(
     });
     pricesQueued += await enqueueCollectionCopies(db, copies, now());
 
-    let firstKnown = -1;
-    let unknownAfterKnown = false;
-    copies.forEach((copy, index) => {
+    let knownOnPage = 0;
+    for (const copy of copies) {
       seen.add(copy.copy_id);
-      // Ordre inattendu (pas « plus récent d'abord ») : pas d'arrêt anticipé.
-      if (previousAddedAt !== null && copy.added_at > previousAddedAt + 1000) earlyStopAllowed = false;
-      previousAddedAt = copy.added_at;
-      if (known.has(copy.copy_id)) {
-        if (firstKnown < 0) firstKnown = index;
-      } else {
-        progress.newCopies += 1;
-        if (firstKnown >= 0) unknownAfterKnown = true;
-      }
-    });
+      if (known.has(copy.copy_id)) knownOnPage += 1;
+      else progress.newCopies += 1;
+    }
     progress.loadedPages += 1;
     progress.saved += copies.length;
     report();
@@ -158,13 +150,11 @@ export async function loadCollection(
       reachedEnd = true;
       break;
     }
-    if (earlyStopAllowed && firstKnown >= 0 && !unknownAfterKnown) {
-      if (total !== null && total === known.size + progress.newCopies) {
-        stoppedOnKnown = true;
-        break;
-      }
-      // Le compte ne tombe pas juste : des exemplaires ont disparu, on relit tout.
-      earlyStopAllowed = false;
+    // Page complète (la fin a été traitée au-dessus) dont chaque ligne est un exemplaire déjà connu :
+    // les pages suivantes, plus anciennes, l'ont déjà été. Une ligne rejetée ou hors raretés compte comme inconnue.
+    if (!options.fullReload && knownOnPage === rows) {
+      stoppedOnKnown = true;
+      break;
     }
   }
 
