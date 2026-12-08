@@ -93,30 +93,6 @@ export const queuedPriceSchema = z.object({
 export type QueuedPrice = z.infer<typeof queuedPriceSchema>;
 
 /**
- * Une mise en vente de l'utilisateur. Mettre une carte en vente la retire de la collection ;
- * si elle ne se vend pas, elle revient avec un nouveau copy_id.
- * Le statut reste une chaîne libre tant que les valeurs de l'API ne sont pas figées
- * (vues jusqu'ici : 'active', 'settled_sold').
- */
-export const listingSchema = z.object({
-  /** Id de la vente renvoyé par le site, ou « copy:<copy_id> » s'il n'en renvoie pas. */
-  listing_id: id,
-  card_id: id,
-  /** Exemplaire mis en vente (il a quitté copies). */
-  copy_id: id,
-  rarity: raritySchema,
-  /** État de l'exemplaire au moment de la vente, pour le restaurer s'il revient invendu. */
-  shiny: z.boolean(),
-  starred: z.boolean(),
-  tags: z.array(id),
-  price: z.number().nonnegative(),
-  status: z.string().min(1),
-  listed_at: timestamp,
-  closed_at: timestamp.nullable(),
-});
-export type Listing = z.infer<typeof listingSchema>;
-
-/**
  * Une famille : un ensemble de cartes choisies par le joueur.
  * Une carte y figure par son card_id, quelle que soit la rareté de l'exemplaire possédé.
  * Toute carte d'une famille est aussi dans cards : la page n'a pas besoin du site pour l'afficher.

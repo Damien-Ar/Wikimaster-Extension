@@ -1314,7 +1314,7 @@ html.wm-families-route main > :not(#wm-families-page) {
 
 
 
-/* Ajouts de la réécriture : exemplaires possédés et carte en vente, en haut à droite de la carte. */
+/* Ajouts de la réécriture : exemplaires possédés, en haut à droite de la carte. */
 .wm-family-card-status {
   position: absolute;
   top: 8px;
@@ -1330,11 +1330,6 @@ html.wm-families-route main > :not(#wm-families-page) {
   line-height: 1.4;
   white-space: nowrap;
   cursor: help;
-}
-
-.wm-family-card-status[data-status='listed'] {
-  color: #f6c56f;
-  border-color: rgba(246, 197, 111, 0.55);
 }
 
 /* Le bouton Wikipédia passe sous le badge d'exemplaires. */

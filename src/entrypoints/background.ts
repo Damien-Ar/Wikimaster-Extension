@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { db } from '@/lib/db';
 import { loadCollection } from '@/lib/collection/loadAll';
+import { createSaleCancelledHandler } from '@/lib/collection/catchUp';
 import { buildDuplicates } from '@/lib/collection/duplicates';
 import { applyPackOpening } from '@/lib/collection/packs';
 import { readPullStats, resetPullStats } from '@/lib/collection/pullStats';
@@ -115,6 +116,14 @@ export default defineBackground(() => {
       });
   }
 
+  // Vente annulée sur le site : la carte revient avec un nouvel id d'exemplaire, que l'extension ne connaît pas.
+  // La décision est prise ici, seul endroit qui connaît l'état réel du chargement (un par navigateur, quel que
+  // soit l'onglet) : après ~1 s, chargement incrémental de toutes les raretés, sauf s'il y en a déjà un.
+  const onSaleCancelled = createSaleCancelledHandler({
+    isRunning: () => collectionJob.state === 'running',
+    start: startCollectionLoad,
+  });
+
   const reply = <T>(promise: Promise<T>, sendResponse: (r: unknown) => void, label: string) => {
     promise
       .then((data) => sendResponse({ ok: true, data }))
@@ -163,6 +172,13 @@ export default defineBackground(() => {
         );
       case 'sale:listed':
         return reply(recordListing(db, message.sale).then(() => null), sendResponse, 'enregistrement de la vente impossible');
+      case 'sale:cancelled':
+        console.info('[WikiMasters] vente annulée sur le site', message.listing_id);
+        return reply(
+          onSaleCancelled().then(async (started) => ({ started, status: await collectionStatus() })),
+          sendResponse,
+          'rattrapage de la vente annulée impossible',
+        );
       case 'sale:listed-by-site':
         return reply(recordSiteListing(db, message.sale), sendResponse, 'suivi de la vente impossible');
       case 'packs:opened':

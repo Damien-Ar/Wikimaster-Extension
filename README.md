@@ -52,14 +52,17 @@ une lecture complète retire les exemplaires disparus (vendus, échangés). Les 
 Le bouton « Plus chères » de la barre ouvre la fenêtre « Cartes les plus chères » de l’ancienne extension : cartes possédées
 triées par prix moyen, filtres favoris / étiquettes, prix et durée communs (1 h par défaut) et un bouton « Mettre en vente » par carte.
 La mise en vente part de la page du site (`POST /api/marketplace`) : exemplaire non favori d’abord, confirmation si seul un favori
-est disponible, nouvel essai avec un autre exemplaire si l’identifiant est périmé. L’exemplaire vendu quitte `copies` et la vente
-entre dans `listings`. Les prix manquants passent en file à l’ouverture.
+est disponible, nouvel essai avec un autre exemplaire si l’identifiant est périmé. L’exemplaire vendu quitte `copies` (rien d’autre
+n’est enregistré). Les prix manquants passent en file à l’ouverture.
 
 ## Ventes, paquets, étiquettes et défausses sur le site
 
 Un petit script injecté dans la page (monde MAIN, `site-hook.content.ts`) observe les `POST /api/marketplace` du site
 (fetch et XHR) sans les modifier. Le `card_id` du payload est l’id de l’exemplaire : après une réponse positive, l’exemplaire
-quitte `copies` et la vente entre dans `listings`, comme avec le bouton de l’extension (dont les requêtes ne passent pas par ce script).
+quitte `copies`, comme avec le bouton de l’extension (dont les requêtes ne passent pas par ce script).
+Une vente annulée sur le site (`DELETE /api/marketplace/{id}` réussi) fait revenir la carte avec un nouvel id d’exemplaire :
+environ 1 s après, l’extension lance d’elle-même le chargement incrémental de la collection (toutes raretés, sans relecture
+complète), qui s’arrête à la première page entièrement connue, en général après une ou deux pages. Rien n’est lancé si un chargement est déjà en cours.
 Le même script lit la réponse de `/api/packs/open` : les cartes tirées rejoignent `cards`, leurs exemplaires (`user_card_id`,
 brillante / favori / étiquettes depuis `owned_copies`) rejoignent `copies`, et leurs prix passent en file. Rejouer la même réponse ne crée pas de doublon.
 Les étiquettes passent par Supabase (`/rest/v1/user_card_tags` : POST = ajout, DELETE `?user_card_id=eq.…&tag_id=eq.…` = retrait ;
@@ -102,9 +105,9 @@ Section « Affichage » du popup, réglages gardés dans `chrome.storage.local` 
 Le menu du site reçoit un lien « Familles » après « Collection ». Il ouvre, sans recharger le site, la page
 `/collection?wm=familles` rendue par l’extension dans le `<main>` (le reste du `<main>` est masqué) :
 liste des familles (image, progression), création, puis inspection d’une famille (`&famille=<id>`) avec les filtres
-Toutes / Possédées / En vente / Manquantes. En mode édition : ajout de cartes, retrait, choix de l’image, renommage et suppression.
+Toutes / Possédées / Manquantes. En mode édition : ajout de cartes, retrait, choix de l’image, renommage et suppression.
 Une famille référence des cartes par `card_id`, quelle que soit la rareté de l’exemplaire possédé. La possession est calculée
-dans la base (`copies`, et `listings` actives pour « En vente », qui compte comme possédée) : aucun appel au site.
+dans la base (`copies`) : une carte est possédée (au moins un exemplaire) ou manquante, aucun appel au site.
 L’ajout de cartes cherche dans le catalogue du site (`GET /api/cards?page=…&q=…&rarity=…&sort=name[&wishlist=1]`, toujours trié
 par nom, `searchHasMore` pour la page suivante) avec les filtres du site : liste de souhaits et raretés. Chaque page lue
 enregistre ses cartes dans `cards` ; la recherche part d’un clic ou d’un changement de filtre, jamais à la frappe.
@@ -147,10 +150,11 @@ tronqués sont précédés de mini-cartes (image, rareté, titre complet). Les �
 | `prices`   | `[card_id+rarity]`  | `card_id`, `loaded_at`                             |
 | `price_queue` | `[card_id+rarity]` | `card_id`, `[priority+enqueued_at]`             |
 | `tags`     | `tag_id`            | `name`                                             |
-| `listings` | `listing_id`        | `card_id`, `[card_id+rarity]`, `status`, `listed_at` |
 | `families` | `family_id`         | `name`, `updated_at`, `*card_ids`                  |
 | `pulls`    | `pull_id`           | `rarity`, `pulled_at`                              |
 
+Les mises en vente ne sont pas gardées : une carte mise en vente quitte la collection et, si elle ne se vend pas, revient
+avec un nouvel id que la resynchronisation rattrape (l’ancienne table `listings` a été supprimée en version 9).
 `cards` contient toutes les cartes vues (possédées ou non) avec nom, image, rareté, catégorie, atk/def ; `copies` y fait référence par `card_id`, et à `tags` par les ids de ses étiquettes (`copies.tags`).
 `prices` garde, par carte et rareté, la semaine la plus récente parmi les 4 semaines complètes avant la semaine courante
 (lundi UTC) : `count`, `avg`, `min`, `max`, `stats_date` (début de cette semaine) et `loaded_at` (date du chargement).

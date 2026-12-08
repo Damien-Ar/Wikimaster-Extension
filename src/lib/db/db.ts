@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
-import type { Card, Copy, Family, Listing, Price, Pull, QueuedPrice, Rarity, Tag } from './schemas';
+import type { Card, Copy, Family, Price, Pull, QueuedPrice, Rarity, Tag } from './schemas';
 
 export const DB_NAME = 'wikimaster';
 
@@ -7,7 +7,6 @@ export type WikiMasterDB = Dexie & {
   cards: EntityTable<Card, 'card_id'>;
   copies: EntityTable<Copy, 'copy_id'>;
   prices: Table<Price, [string, Rarity]>;
-  listings: EntityTable<Listing, 'listing_id'>;
   price_queue: Table<QueuedPrice, [string, Rarity]>;
   tags: EntityTable<Tag, 'tag_id'>;
   families: EntityTable<Family, 'family_id'>;
@@ -85,6 +84,10 @@ export function createDb(name: string = DB_NAME): WikiMasterDB {
 
   // v8 : journal des tirages (statistiques par rareté), une ligne par carte tirée.
   db.version(8).stores({ pulls: 'pull_id, rarity, pulled_at' });
+
+  // v9 : suppression de listings. Une carte mise en vente quitte la collection et revient, invendue,
+  // avec un nouvel id (la resynchronisation la rattrape) ; rien ne clôturait les ventes, le statut était faux.
+  db.version(9).stores({ listings: null });
   return db;
 }
 

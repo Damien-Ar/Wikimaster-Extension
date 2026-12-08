@@ -1,5 +1,4 @@
 import { SITE_ORIGIN } from '../api/client';
-import { listingIdFromResponse } from './siteListing';
 
 /**
  * Mise en vente d'une carte sur le marché, reprise de l'ancienne extension (bridge/marketplace.js).
@@ -21,7 +20,7 @@ export type ListingRequest = {
 };
 
 export type ListingOutcome =
-  | { kind: 'listed'; copy_id: string; listing_id: string | null; stale: string[] }
+  | { kind: 'listed'; copy_id: string; stale: string[] }
   /** Le seul exemplaire disponible est en favori : demander confirmation. */
   | { kind: 'needs-starred'; copy_id: string; stale: string[] }
   | { kind: 'not-owned'; message: string }
@@ -184,7 +183,7 @@ export async function createListing(
       };
     }
 
-    return { kind: 'listed', copy_id: copy.copy_id, listing_id: listingIdFromResponse(json), stale };
+    return { kind: 'listed', copy_id: copy.copy_id, stale };
   } catch (err) {
     if (err instanceof SaleError && err.code === 'NOT_OWNED') return { kind: 'not-owned', message: err.message };
     if (err instanceof SaleError && err.code === 'ALREADY_LISTED') return { kind: 'already-listed', message: err.message };

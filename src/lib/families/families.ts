@@ -4,7 +4,7 @@ import { enqueuePrices, PRIORITY } from '../prices/queue';
 
 /**
  * Familles : ensembles de cartes choisis par le joueur (table families).
- * La possession se calcule ici, à partir de copies et listings : aucun appel au site.
+ * La possession se calcule ici, à partir de copies : aucun appel au site.
  * Les prix viennent de prices (clé card_id + rareté de la carte) ; ceux qui manquent passent par la file commune.
  */
 
@@ -13,8 +13,11 @@ export const FAMILY_PRICE_PRIORITY = { detail: PRIORITY.visible, list: 5 } as co
 
 export const FAMILY_NAME_MAX = 80;
 
-/** owned : au moins un exemplaire ; listed : aucun exemplaire mais une vente en cours ; missing : ni l'un ni l'autre. */
-export type FamilyCardStatus = 'owned' | 'listed' | 'missing';
+/**
+ * owned : au moins un exemplaire ; missing : aucun. Une carte mise en vente a quitté la collection :
+ * elle est manquante (si elle revient invendue, la resynchronisation la rattrape).
+ */
+export type FamilyCardStatus = 'owned' | 'missing';
 
 export type CardPreview = Pick<Card, 'card_id' | 'name' | 'rarity' | 'image_url' | 'hide_image'>;
 
@@ -22,7 +25,7 @@ export type FamilySummary = {
   family_id: string;
   name: string;
   total: number;
-  /** Cartes possédées ou en vente (une carte en vente compte comme possédée). */
+  /** Cartes possédées (au moins un exemplaire). */
   owned: number;
   cover: CardPreview | null;
   updated_at: number;
@@ -36,7 +39,7 @@ export type FamilySummary = {
 export type FamilyValue = {
   /** Somme des moyennes de toutes les cartes. */
   total: number;
-  /** Somme des moyennes des cartes manquantes (les cartes en vente comptent comme possédées). */
+  /** Somme des moyennes des cartes manquantes. */
   toComplete: number;
   /** Cartes sans moyenne : invendues ou pas encore chargées. */
   unpriced: number;
@@ -63,7 +66,6 @@ export type FamilyDetail = {
   /** Triées par nom. */
   cards: FamilyCardView[];
   owned: number;
-  listed: number;
   missing: number;
   cover: CardPreview | null;
   value: FamilyValue;
@@ -83,11 +85,10 @@ export function cleanFamilyName(name: string): string {
 
 const preview = ({ card_id, name, rarity, image_url, hide_image }: Card): CardPreview => ({ card_id, name, rarity, image_url, hide_image });
 
-/** Exemplaires et ventes en cours de ces cartes. */
+/** Exemplaires de ces cartes. */
 async function ownership(db: WikiMasterDB, cardIds: readonly string[]) {
   const copies = new Map<string, { copies: number; shiny: number }>();
-  const listed = new Set<string>();
-  if (!cardIds.length) return { copies, listed };
+  if (!cardIds.length) return { copies };
   const ids = [...new Set(cardIds)];
   for (const copy of await db.copies.where('card_id').anyOf(ids).toArray()) {
     const entry = copies.get(copy.card_id) ?? { copies: 0, shiny: 0 };
@@ -95,15 +96,11 @@ async function ownership(db: WikiMasterDB, cardIds: readonly string[]) {
     if (copy.shiny) entry.shiny += 1;
     copies.set(copy.card_id, entry);
   }
-  for (const listing of await db.listings.where('card_id').anyOf(ids).toArray()) {
-    if (listing.status === 'active') listed.add(listing.card_id);
-  }
-  return { copies, listed };
+  return { copies };
 }
 
 function statusOf(cardId: string, own: Awaited<ReturnType<typeof ownership>>): FamilyCardStatus {
-  if (own.copies.get(cardId)?.copies) return 'owned';
-  return own.listed.has(cardId) ? 'listed' : 'missing';
+  return own.copies.get(cardId)?.copies ? 'owned' : 'missing';
 }
 
 /** Image de la famille : la carte choisie, sinon la première carte possédée avec une image, sinon la première avec une image. */
@@ -113,7 +110,7 @@ function pickCover(family: Family, cards: readonly Card[], status: (id: string) 
   const sorted = [...cards].sort(byName);
   const card =
     chosen ??
-    sorted.find((c) => hasImage(c) && status(c.card_id) !== 'missing') ??
+    sorted.find((c) => hasImage(c) && status(c.card_id) === 'owned') ??
     sorted.find(hasImage) ??
     sorted[0];
   return card ? preview(card) : null;
@@ -186,7 +183,7 @@ export async function listFamilies(
         family_id: family.family_id,
         name: family.name,
         total: known.length,
-        owned: known.filter((c) => status(c.card_id) !== 'missing').length,
+        owned: known.filter((c) => status(c.card_id) === 'owned').length,
         cover: pickCover(family, known, status),
         updated_at: family.updated_at,
         value: familyValue(
@@ -224,7 +221,6 @@ export async function getFamilyDetail(
     family,
     cards: views,
     owned: count('owned'),
-    listed: count('listed'),
     missing: count('missing'),
     cover: pickCover(family, [...cards.values()], (id) => statusOf(id, own)),
     value: familyValue(views, prices),
@@ -233,7 +229,7 @@ export async function getFamilyDetail(
 
 /**
  * Cartes manquantes de toutes les familles, une fois chacune, triées par nom (recherche globale sur le marché).
- * Les cartes en vente comptent comme possédées. enqueue : priorité de mise en file de leurs prix.
+ * enqueue : priorité de mise en file de leurs prix.
  */
 export async function listMissingCards(
   db: WikiMasterDB,

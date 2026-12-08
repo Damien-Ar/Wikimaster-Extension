@@ -1,6 +1,5 @@
 import { browser } from 'wxt/browser';
 import { createListing, type ListingOutcome, type ListingProgress } from '@/lib/market/listing';
-import type { Rarity } from '@/lib/db/schemas';
 import type { Request, Response } from '@/lib/messages';
 
 /**
@@ -10,7 +9,6 @@ import type { Request, Response } from '@/lib/messages';
 export type SellableRow = {
   card_id: string;
   name: string;
-  rarity: Rarity;
   /** Exemplaires connus, dans l'ordre de préférence pour la vente. */
   copies: { copy_id: string; starred: boolean }[];
 };
@@ -71,7 +69,7 @@ export async function sellRow(
       // La collection n'est mise à jour qu'après la réponse positive du site.
       const saved = await send({
         type: 'sale:listed',
-        sale: { card_id: row.card_id, rarity: row.rarity, copy_id: outcome.copy_id, amount, listing_id: outcome.listing_id, stale },
+        sale: { copy_id: outcome.copy_id, stale },
       }).then(
         () => true,
         () => false,

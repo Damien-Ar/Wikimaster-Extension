@@ -6,7 +6,7 @@ import type { CatalogQuery, searchCatalog } from './cards/catalog';
 export type CatalogSearchResponse = Awaited<ReturnType<typeof searchCatalog>>;
 import type { searchMarket } from './families/market';
 export type MarketSearchResponse = Awaited<ReturnType<typeof searchMarket>>;
-import type { recordListing } from './market/sale';
+import type { recordListing, recordSiteListing } from './market/sale';
 import type { recordAuctions } from './market/auctions';
 import type { TagChanges } from './market/siteListing';
 import type { ShownCard, ShownCardPrice } from './prices/lookup';
@@ -33,7 +33,12 @@ export type Request =
   /** Une mise en vente a réussi. Réponse : Response<null>. */
   | { type: 'sale:listed'; sale: Parameters<typeof recordListing>[1] }
   /** Mise en vente faite dans l'interface du site. Réponse : Response<boolean> (exemplaire connu). */
-  | { type: 'sale:listed-by-site'; sale: { copy_id: string; amount: number; listing_id: string | null } }
+  | { type: 'sale:listed-by-site'; sale: Parameters<typeof recordSiteListing>[1] }
+  /**
+   * Vente annulée sur le site (DELETE /api/marketplace/{id}) : après ~1 s, chargement incrémental de la collection
+   * s'il n'y en a pas déjà un en cours. Réponse : Response<SaleCancelledResult>.
+   */
+  | { type: 'sale:cancelled'; listing_id: string }
   /** Paquet ouvert sur le site (réponse brute de /api/packs/open). Réponse : Response<PackApplyResult>. */
   | { type: 'packs:opened'; response: unknown }
   /** Répartition des cartes tirées par rareté (panneau de /pulls). Réponse : Response<PullStats>. */
@@ -85,6 +90,9 @@ export type Request =
   | { type: 'cards:previews'; names: string[] };
 
 export type Response<T> = { ok: true; data: T } | { ok: false; error: string };
+
+/** started : ce message a lancé le chargement (false si un autre tournait déjà). */
+export type SaleCancelledResult = { started: boolean; status: CollectionStatus };
 
 export type EnqueueResponse = Response<{ added: number }>;
 export type MarketSeenResponse = Response<Awaited<ReturnType<typeof recordAuctions>>>;

@@ -151,13 +151,11 @@
   const percent = (owned: number, total: number) => (total ? Math.round((owned / total) * 100) : 0);
 
   const total = $derived(detail?.cards.length ?? 0);
-  /** Une carte en vente compte comme possédée. */
-  const ownedTotal = $derived(detail ? detail.owned + detail.listed : 0);
   const visible = $derived(detail ? (filter === 'all' ? detail.cards : detail.cards.filter((c) => c.status === filter)) : []);
   const coverId = $derived(detail?.cover?.card_id ?? null);
 
   $effect(() => {
-    // Un filtre vide (ex. plus aucune carte en vente) revient à « Toutes ».
+    // Un filtre vide (ex. plus aucune carte manquante) revient à « Toutes ».
     if (detail && filter !== 'all' && !visible.length) filter = 'all';
   });
 </script>
@@ -307,14 +305,12 @@
         <div>
           <h1>{family.name}</h1>
           <p>
-            {plural(total, 'carte')} • {plural(detail.owned, 'possédée')}{detail.listed
-              ? ` • ${detail.listed} en vente`
-              : ''} • {plural(detail.missing, 'manquante')}
+            {plural(total, 'carte')} • {plural(detail.owned, 'possédée')} • {plural(detail.missing, 'manquante')}
           </p>
         </div>
-        <strong>{percent(ownedTotal, total)} %</strong>
+        <strong>{percent(detail.owned, total)} %</strong>
       </div>
-      <div class="wm-family-progress is-large"><span style:width={`${percent(ownedTotal, total)}%`}></span></div>
+      <div class="wm-family-progress is-large"><span style:width={`${percent(detail.owned, total)}%`}></span></div>
       {#if total}
         {@const value = detail.value}
         <div class="wm-family-value">
@@ -322,7 +318,7 @@
             Valeur totale <strong>{formatW(value.total)}</strong>
           </span>
           {#if detail.missing}
-            <span title="Somme des prix moyens des cartes manquantes. Les cartes en vente comptent comme possédées.">
+            <span title="Somme des prix moyens des cartes manquantes.">
               Coût pour compléter <strong>{formatW(value.toComplete)}</strong>
             </span>
           {/if}
@@ -350,11 +346,6 @@
           <button type="button" class:is-active={filter === 'owned'} onclick={() => ((filter = 'owned'), (shown = CARD_BATCH))}>
             Possédées <strong>{detail.owned.toLocaleString('fr-FR')}</strong>
           </button>
-          {#if detail.listed}
-            <button type="button" class:is-active={filter === 'listed'} onclick={() => ((filter = 'listed'), (shown = CARD_BATCH))}>
-              En vente <strong>{detail.listed.toLocaleString('fr-FR')}</strong>
-            </button>
-          {/if}
           <button type="button" class:is-active={filter === 'missing'} onclick={() => ((filter = 'missing'), (shown = CARD_BATCH))}>
             Manquantes <strong>{detail.missing.toLocaleString('fr-FR')}</strong>
           </button>

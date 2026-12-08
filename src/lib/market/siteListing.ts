@@ -1,5 +1,5 @@
 /**
- * Appels du site observés par le script en monde MAIN (mises en vente, paquets ouverts, étiquettes).
+ * Appels du site observés par le script en monde MAIN (mises en vente et annulations, paquets ouverts, étiquettes).
  * Ce module ne dépend de rien : il est inclus dans le script injecté dans la page.
  */
 
@@ -301,6 +301,38 @@ export function marketRead(method: string | undefined, url: string, origin: stri
   } catch {
     return null;
   }
+}
+
+/**
+ * Vente annulée sur le site : la carte revient dans la collection avec un nouvel id d'exemplaire.
+ * Seul l'id de la vente est connu (corps de requête et de réponse non observés).
+ */
+export type ListingCancelledMessage = {
+  source: typeof PAGE_MESSAGE_SOURCE;
+  type: 'listing-cancelled';
+  listing_id: string;
+};
+
+const LISTING_ID = /^\/api\/marketplace\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
+
+/**
+ * DELETE /api/marketplace/{uuid} sur le site : annulation d'une vente. Renvoie l'id de la vente, sinon null.
+ * La même URL en GET est l'inspection d'une enchère (marketRead).
+ */
+export function cancelledListingId(method: string | undefined, url: string, origin: string): string | null {
+  if ((method ?? 'GET').toUpperCase() !== 'DELETE') return null;
+  try {
+    const parsed = new URL(url, origin);
+    if (parsed.origin !== origin) return null;
+    return parsed.pathname.match(LISTING_ID)?.[1]?.toLowerCase() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function isListingCancelledMessage(data: unknown): data is ListingCancelledMessage {
+  const msg = data as Partial<ListingCancelledMessage> | null;
+  return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'listing-cancelled' && typeof msg.listing_id === 'string' && !!msg.listing_id;
 }
 
 export function isMarketSeenMessage(data: unknown): data is MarketSeenMessage {

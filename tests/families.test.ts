@@ -47,10 +47,6 @@ describe('familles', () => {
       { copy_id: 'c2', card_id: 'louvre', rarity: 'SR', shiny: true, starred: false, added_at: 2, tags: [] },
       { copy_id: 'c3', card_id: 'arc', rarity: 'R', shiny: false, starred: false, added_at: 3, tags: [] },
     ]);
-    await db.listings.put({
-      listing_id: 'l1', card_id: 'etoile', copy_id: 'c9', rarity: 'L', shiny: false, starred: false, tags: [],
-      price: 500, status: 'active', listed_at: 1, closed_at: null,
-    });
   });
 
   afterEach(async () => {
@@ -81,20 +77,21 @@ describe('familles', () => {
     const detail = await getFamilyDetail(db, 'f1');
     expect(detail?.cards.map((c) => [c.card.card_id, c.status, c.copies, c.shiny])).toEqual([
       ['arc', 'owned', 1, 0],
-      ['etoile', 'listed', 0, 0],
+      ['etoile', 'missing', 0, 0],
       ['louvre', 'owned', 2, 1],
       ['eiffel', 'missing', 0, 0],
     ]);
-    expect(detail).toMatchObject({ owned: 2, listed: 1, missing: 1 });
+    expect(detail).toMatchObject({ owned: 2, missing: 2 });
+    expect(detail).not.toHaveProperty('listed');
     expect(detail?.family.updated_at).toBe(NOW + 1);
 
-    // Une carte en vente compte comme possédée dans la progression.
-    expect(await listFamilies(db)).toMatchObject([{ total: 4, owned: 3 }]);
+    // Seules les cartes avec au moins un exemplaire comptent dans la progression.
+    expect(await listFamilies(db)).toMatchObject([{ total: 4, owned: 2 }]);
     // Une carte déjà présente n'est pas ajoutée deux fois.
     expect(await addCardsToFamily(db, 'f1', ['eiffel'])).toBe(0);
     // Le nouvel exemplaire est vu sans rien recharger.
     await db.copies.put({ copy_id: 'c4', card_id: 'eiffel', rarity: 'R', shiny: false, starred: false, added_at: 4, tags: [] });
-    expect((await getFamilyDetail(db, 'f1'))?.missing).toBe(0);
+    expect(await getFamilyDetail(db, 'f1')).toMatchObject({ owned: 3, missing: 1 });
   });
 
   it('choisit l’image : carte choisie, sinon première possédée avec image', async () => {
@@ -122,13 +119,14 @@ describe('familles', () => {
     await addCardsToFamily(db, 'f2', ['eiffel', 'arc'], NOW);
 
     const missing = await listMissingCards(db, { enqueue: FAMILY_PRICE_PRIORITY.list, now: NOW });
-    // louvre et arc possédées, etoile en vente : seules eiffel et notre manquent.
+    // louvre et arc possédées : etoile, eiffel et notre manquent.
     expect(missing.map((v) => [v.card.card_id, v.status, v.families.map((f) => f.family_id)])).toEqual([
+      ['etoile', 'missing', ['f1']],
       ['notre', 'missing', ['f1']],
       ['eiffel', 'missing', ['f2', 'f1']],
     ]);
     expect(missing.every((v) => v.pending)).toBe(true);
-    expect(await db.price_queue.count()).toBe(2);
+    expect(await db.price_queue.count()).toBe(3);
   });
 
   it('renomme et supprime', async () => {
@@ -161,9 +159,9 @@ describe('familles', () => {
       // Possédée mais invendue : aucune somme.
       { card_id: 'arc', rarity: 'R', count: 0, avg: null, min: null, max: null, stats_date: null, loaded_at: NOW },
     ]);
-    // L'étoile (en vente, rareté L) n'a pas de prix : elle passe en file à l'inspection.
+    // L'étoile (manquante, rareté L) n'a pas de prix : elle passe en file à l'inspection, hors coût pour compléter.
     const detail = await getFamilyDetail(db, 'f1', { enqueue: FAMILY_PRICE_PRIORITY.detail, now: NOW });
-    expect(detail?.value).toEqual({ total: 140, toComplete: 100, unpriced: 2, missingUnpriced: 0, pending: 1 });
+    expect(detail?.value).toEqual({ total: 140, toComplete: 100, unpriced: 2, missingUnpriced: 1, pending: 1 });
     expect(await db.price_queue.get(['etoile', 'L'])).toMatchObject({ priority: FAMILY_PRICE_PRIORITY.detail });
     const eiffel = detail?.cards.find((c) => c.card.card_id === 'eiffel');
     expect(eiffel).toMatchObject({ status: 'missing', pending: false, price: { avg: 100 } });
@@ -172,7 +170,7 @@ describe('familles', () => {
     // Sans enqueue, rien n'est ajouté à la file ; la liste donne les mêmes chiffres.
     await db.price_queue.clear();
     const [summary] = await listFamilies(db, { now: NOW });
-    expect(summary?.value).toEqual({ total: 140, toComplete: 100, unpriced: 2, missingUnpriced: 0, pending: 0 });
+    expect(summary?.value).toEqual({ total: 140, toComplete: 100, unpriced: 2, missingUnpriced: 1, pending: 0 });
     expect(await db.price_queue.count()).toBe(0);
     await listFamilies(db, { enqueue: FAMILY_PRICE_PRIORITY.list, now: NOW });
     expect(await db.price_queue.get(['etoile', 'L'])).toMatchObject({ priority: FAMILY_PRICE_PRIORITY.list });

@@ -56,19 +56,14 @@ describe('données de la vente rapide', () => {
     expect(await db.price_queue.get(['d', 'R'])).toBeDefined();
   });
 
-  it('retire l’exemplaire vendu et garde son état et ses étiquettes dans la vente', async () => {
-    await recordListing(db, { card_id: 'a', rarity: 'R', copy_id: 'a2', amount: 150, listing_id: 'L1', stale: [] }, NOW);
+  it('retire l’exemplaire vendu et les exemplaires périmés', async () => {
+    await recordListing(db, { copy_id: 'a2', stale: [] });
     expect(await db.copies.get('a2')).toBeUndefined();
     // L'autre exemplaire, non concerné, reste.
     expect(await db.copies.get('a1')).toBeDefined();
-    expect(await db.listings.get('L1')).toEqual({
-      listing_id: 'L1', card_id: 'a', copy_id: 'a2', rarity: 'R', shiny: false, starred: false, tags: ['t1'],
-      price: 150, status: 'active', listed_at: NOW, closed_at: null,
-    });
 
-    // Sans id renvoyé par le site, la vente est gardée sous l'id de l'exemplaire ; les exemplaires périmés partent aussi.
-    await recordListing(db, { card_id: 'b', rarity: 'R', copy_id: 'b1', amount: 90, listing_id: null, stale: ['a1'] }, NOW);
-    expect(await db.listings.where('copy_id').equals('b1').first()).toMatchObject({ listing_id: 'copy:b1' });
+    // Les exemplaires qui se sont révélés périmés partent aussi.
+    await recordListing(db, { copy_id: 'b1', stale: ['a1'] });
     expect(await db.copies.get('a1')).toBeUndefined();
     expect(await db.copies.get('b1')).toBeUndefined();
     await forgetCard(db, 'c');
@@ -110,7 +105,7 @@ describe('mise en vente', () => {
   it('met en vente l’exemplaire connu non favori, avec le prix et la durée', async () => {
     const s = site({});
     const outcome = await createListing(request(), { fetchImpl: s.fetchImpl });
-    expect(outcome).toEqual({ kind: 'listed', copy_id: 'a2', listing_id: 'L9', stale: [] });
+    expect(outcome).toEqual({ kind: 'listed', copy_id: 'a2', stale: [] });
     expect(s.calls.at(-1)).toEqual({ url: '/api/marketplace', method: 'POST', body: { card_id: 'a2', base_amount: 150, duration_minutes: 60 } });
   });
 
@@ -133,7 +128,7 @@ describe('mise en vente', () => {
           : new Response(JSON.stringify({ id: 'L3' })),
     });
     const outcome = await createListing(request({ copies: [{ copy_id: 'a2', starred: false }] }), { fetchImpl: s.fetchImpl });
-    expect(outcome).toEqual({ kind: 'listed', copy_id: 'a3', listing_id: 'L3', stale: ['a2'] });
+    expect(outcome).toEqual({ kind: 'listed', copy_id: 'a3', stale: ['a2'] });
     expect(s.calls.filter((c) => c.method === 'POST')).toHaveLength(2);
   });
 

@@ -11,7 +11,7 @@ import { familiesUrl, goToFamilies, isFamiliesRoute, REFRESH_EVENT, ROUTE_EVENT 
 import SaleModal from './SaleModal.svelte';
 import DuplicatesModal from './DuplicatesModal.svelte';
 import { refreshDuplicates } from './duplicates.svelte';
-import { onCollectionLoaded, refreshCollection, stopCollectionPolling } from './collectionJob.svelte';
+import { followSaleCancelled, onCollectionLoaded, refreshCollection, stopCollectionPolling } from './collectionJob.svelte';
 import Toolbar from './Toolbar.svelte';
 import PullStatsPanel from './PullStatsPanel.svelte';
 import { refreshPullStats } from './pullStats.svelte';
@@ -25,6 +25,7 @@ import {
   PAGE_MESSAGE_SOURCE,
   type FetchCardRequest,
   isCardsDiscardedMessage,
+  isListingCancelledMessage,
   isMarketSeenMessage,
   isPackOpenedMessage,
   isSiteListingMessage,
@@ -224,8 +225,11 @@ export default defineContentScript({
       if (event.source !== window || event.origin !== location.origin) return;
       let message: Request | null = null;
       if (isSiteListingMessage(event.data)) {
-        const { copy_id, amount, listing_id } = event.data;
-        message = { type: 'sale:listed-by-site', sale: { copy_id, amount, listing_id } };
+        message = { type: 'sale:listed-by-site', sale: { copy_id: event.data.copy_id } };
+      } else if (isListingCancelledMessage(event.data)) {
+        // La carte revient avec un nouvel id : le service worker relance un chargement incrémental.
+        followSaleCancelled(event.data.listing_id).catch((err) => console.warn('[WikiMasters] suivi du site impossible', err));
+        return;
       } else if (isPackOpenedMessage(event.data)) {
         packOpened(event.data.response);
         return;

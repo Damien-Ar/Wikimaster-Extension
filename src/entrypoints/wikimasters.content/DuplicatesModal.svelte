@@ -79,7 +79,7 @@
 
   async function sell(row: DuplicateRow, options: SellOptions = {}) {
     const { removed } = await sellRow(
-      { card_id: row.card_id, name: row.name, rarity: row.rarity, copies: row.copies_detail },
+      { card_id: row.card_id, name: row.name, copies: row.copies_detail },
       Number(price),
       Number(duration),
       options,

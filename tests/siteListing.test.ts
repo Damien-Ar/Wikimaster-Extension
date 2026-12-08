@@ -2,15 +2,17 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type WikiMasterDB } from '../src/lib/db';
 import { recordSiteListing } from '../src/lib/market/sale';
 import {
+  cancelledListingId,
+  isListingCancelledMessage,
   isListingCreation,
   isSiteListingMessage,
   listingIdFromResponse,
   PAGE_MESSAGE_SOURCE,
+  marketRead,
   parseListingPayload,
 } from '../src/lib/market/siteListing';
 
 const ORIGIN = 'https://www.wiki-masters.com';
-const NOW = Date.parse('2026-12-04T20:00:00Z');
 
 describe('repérage des mises en vente du site', () => {
   it('ne retient que POST /api/marketplace sur le site', () => {
@@ -62,21 +64,53 @@ describe('vente faite sur le site', () => {
     await db.delete();
   });
 
-  it('retire l’exemplaire et enregistre la vente comme le bouton de l’extension', async () => {
-    expect(await recordSiteListing(db, { copy_id: 'c1', amount: 300, listing_id: 'A1' }, NOW)).toBe(true);
+  it('retire l’exemplaire comme le bouton de l’extension', async () => {
+    expect(await recordSiteListing(db, { copy_id: 'c1' })).toBe(true);
     expect(await db.copies.get('c1')).toBeUndefined();
     expect(await db.copies.get('c2')).toBeDefined();
-    expect(await db.listings.get('A1')).toEqual({
-      listing_id: 'A1', card_id: 'card-a', copy_id: 'c1', rarity: 'SR', shiny: true, starred: false, tags: ['t1'],
-      price: 300, status: 'active', listed_at: NOW, closed_at: null,
-    });
     // Le même événement reçu deux fois ne change rien.
-    expect(await recordSiteListing(db, { copy_id: 'c1', amount: 300, listing_id: 'A1' }, NOW)).toBe(false);
-    expect(await db.listings.count()).toBe(1);
+    expect(await recordSiteListing(db, { copy_id: 'c1' })).toBe(false);
+    expect(await db.copies.count()).toBe(1);
   });
 
   it('ignore un exemplaire inconnu de l’extension', async () => {
-    expect(await recordSiteListing(db, { copy_id: 'inconnu', amount: 10, listing_id: null }, NOW)).toBe(false);
-    expect(await db.listings.count()).toBe(0);
+    expect(await recordSiteListing(db, { copy_id: 'inconnu' })).toBe(false);
+    expect(await db.copies.count()).toBe(2);
+  });
+});
+
+describe('repérage des ventes annulées sur le site', () => {
+  const ID = '7c12539b-e66e-42eb-bbb9-92dfa3123f78';
+
+  it('reconnaît DELETE /api/marketplace/{uuid} sur le site', () => {
+    expect(cancelledListingId('DELETE', `/api/marketplace/${ID}`, ORIGIN)).toBe(ID);
+    expect(cancelledListingId('delete', `${ORIGIN}/api/marketplace/${ID}/`, ORIGIN)).toBe(ID);
+    expect(cancelledListingId('DELETE', `/api/marketplace/${ID.toUpperCase()}`, ORIGIN)).toBe(ID);
+  });
+
+  it('ignore la même URL en GET (inspection d’enchère), qui reste une lecture du marché', () => {
+    expect(cancelledListingId('GET', `/api/marketplace/${ID}`, ORIGIN)).toBeNull();
+    expect(cancelledListingId(undefined, `/api/marketplace/${ID}`, ORIGIN)).toBeNull();
+    expect(marketRead('GET', `/api/marketplace/${ID}`, ORIGIN)).toEqual({ inspect: true });
+    expect(marketRead('DELETE', `/api/marketplace/${ID}`, ORIGIN)).toBeNull();
+  });
+
+  it('ignore les autres chemins et les autres origines', () => {
+    expect(cancelledListingId('DELETE', '/api/marketplace', ORIGIN)).toBeNull();
+    expect(cancelledListingId('DELETE', '/api/marketplace/mine', ORIGIN)).toBeNull();
+    expect(cancelledListingId('DELETE', `/api/marketplace/cards/${ID}/price-history`, ORIGIN)).toBeNull();
+    expect(cancelledListingId('DELETE', `/api/marketplace/${ID}/bid`, ORIGIN)).toBeNull();
+    expect(cancelledListingId('DELETE', `/api/user-cards/${ID}`, ORIGIN)).toBeNull();
+    expect(cancelledListingId('DELETE', `https://ailleurs.test/api/marketplace/${ID}`, ORIGIN)).toBeNull();
+    expect(cancelledListingId('POST', `/api/marketplace/${ID}`, ORIGIN)).toBeNull();
+  });
+
+  it('valide le message de page', () => {
+    expect(isListingCancelledMessage({ source: PAGE_MESSAGE_SOURCE, type: 'listing-cancelled', listing_id: ID })).toBe(true);
+    expect(isListingCancelledMessage({ source: PAGE_MESSAGE_SOURCE, type: 'listing-cancelled', listing_id: '' })).toBe(false);
+    expect(isListingCancelledMessage({ source: PAGE_MESSAGE_SOURCE, type: 'listing-cancelled' })).toBe(false);
+    expect(isListingCancelledMessage({ source: 'autre', type: 'listing-cancelled', listing_id: ID })).toBe(false);
+    expect(isListingCancelledMessage({ source: PAGE_MESSAGE_SOURCE, type: 'listing-created', listing_id: ID })).toBe(false);
+    expect(isListingCancelledMessage(null)).toBe(false);
   });
 });

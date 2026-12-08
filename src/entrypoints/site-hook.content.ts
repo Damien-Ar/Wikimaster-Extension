@@ -27,12 +27,15 @@ import {
   isTradesRead,
   isTradesReplayRequest,
   type TradesSeenMessage,
+  cancelledListingId,
+  type ListingCancelledMessage,
 } from '@/lib/market/siteListing';
 
 /**
  * Monde MAIN : observe certains appels du site (fetch et XHR), comme bridge/intercept.js du legacy,
  * sans modifier ni la requête ni la réponse :
  * - POST /api/marketplace : mise en vente faite dans l'interface du site ;
+ * - DELETE /api/marketplace/{id} : vente annulée, la carte revient dans la collection ;
  * - /api/packs/open : paquet ouvert, ses cartes rejoignent la collection ;
  * - Supabase /rest/v1/user_card_tags et /rest/v1/tags : étiquettes ajoutées, retirées, créées ;
  * - POST /api/user-cards/{id}/discard et /api/user-cards/bulk-discard : exemplaires défaussés ;
@@ -57,6 +60,11 @@ export default defineContentScript({
         ...payload,
         listing_id: listingIdFromResponse(responseJson),
       };
+      window.postMessage(message, origin);
+    }
+
+    function reportCancelled(listing_id: string) {
+      const message: ListingCancelledMessage = { source: PAGE_MESSAGE_SOURCE, type: 'listing-cancelled', listing_id };
       window.postMessage(message, origin);
     }
 
@@ -152,7 +160,15 @@ export default defineContentScript({
         const method = init?.method ?? request?.method;
         const market = marketRead(method, url, origin);
         const inspected = inspectedCardId(method, url);
-        if (inspected) {
+        // DELETE sur la même URL qu'une enchère inspectée (GET) : jamais traité comme une lecture du marché.
+        const cancelled = cancelledListingId(method, url, origin);
+        if (cancelled) {
+          promise
+            .then((response) => {
+              if (response.ok) reportCancelled(cancelled);
+            })
+            .catch(() => {});
+        } else if (inspected) {
           promise
             .then((response) => {
               if (response.ok) reportInspected(inspected);
@@ -226,7 +242,16 @@ export default defineContentScript({
         const info = meta.get(this);
         const market = info ? marketRead(info.method, info.url, origin) : null;
         const inspected = info ? inspectedCardId(info.method, info.url) : null;
-        if (inspected) {
+        const cancelled = info ? cancelledListingId(info.method, info.url, origin) : null;
+        if (cancelled) {
+          this.addEventListener(
+            'load',
+            () => {
+              if (this.status >= 200 && this.status < 300) reportCancelled(cancelled);
+            },
+            { once: true },
+          );
+        } else if (inspected) {
           this.addEventListener(
             'load',
             () => {

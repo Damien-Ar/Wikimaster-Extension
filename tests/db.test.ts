@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import Dexie from 'dexie';
-import { createDb, cardSchema, copySchema, listingSchema, priceSchema, type WikiMasterDB } from '../src/lib/db';
+import { createDb, cardSchema, copySchema, priceSchema, type WikiMasterDB } from '../src/lib/db';
 
 const CARD = '0b8f3a52-6c1d-4f4e-9a57-2f0c1e7d9b10';
 
@@ -17,8 +17,8 @@ describe('base WikiMasters', () => {
   });
 
   it('crée les tables avec leurs clés et index', () => {
-    expect(db.tables.map((t) => t.name).sort()).toEqual(['cards', 'copies', 'families', 'listings', 'price_queue', 'prices', 'pulls', 'tags']);
-    expect(db.verno).toBe(8);
+    expect(db.tables.map((t) => t.name).sort()).toEqual(['cards', 'copies', 'families', 'price_queue', 'prices', 'pulls', 'tags']);
+    expect(db.verno).toBe(9);
 
     const copies = db.table('copies').schema;
     expect(copies.primKey.name).toBe('copy_id');
@@ -30,7 +30,6 @@ describe('base WikiMasters', () => {
     expect(db.table('cards').schema.primKey.name).toBe('card_id');
     expect(db.table('tags').schema.primKey.name).toBe('tag_id');
     expect(db.table('prices').schema.primKey.name).toBe('[card_id+rarity]');
-    expect(db.table('listings').schema.primKey.name).toBe('listing_id');
 
     const pulls = db.table('pulls').schema;
     expect(pulls.primKey.name).toBe('pull_id');
@@ -78,22 +77,6 @@ describe('base WikiMasters', () => {
     });
     await db.prices.put(price);
     expect(await db.prices.get([CARD, 'SR'])).toEqual(price);
-
-    const listing = listingSchema.parse({
-      listing_id: 'l1',
-      card_id: CARD,
-      copy_id: 'c1',
-      shiny: false,
-      starred: false,
-      tags: [],
-      rarity: 'SR',
-      price: 150,
-      status: 'active',
-      listed_at: 1_700_000_000_000,
-      closed_at: null,
-    });
-    await db.listings.add(listing);
-    expect(await db.listings.where('status').equals('active').count()).toBe(1);
   });
 
   it('refuse une rareté inconnue', () => {
@@ -107,7 +90,7 @@ describe('base WikiMasters', () => {
   });
 });
 
-describe('migration v1 → v5', () => {
+describe('migration v1 → v9', () => {
   it('déplace le nom et l’image des exemplaires vers cards', async () => {
     const name = `test-${crypto.randomUUID()}`;
     const v1 = new Dexie(name);
@@ -116,6 +99,7 @@ describe('migration v1 → v5', () => {
       prices: '[card_id+rarity]',
       listings: 'listing_id, card_id, [card_id+rarity], status, listed_at',
     });
+    await v1.table('listings').add({ listing_id: 'l1', card_id: CARD, rarity: 'C', status: 'active', listed_at: 1 });
     await v1.table('copies').add({
       copy_id: 'c1', card_id: CARD, rarity: 'C', shiny: false, starred: false,
       added_at: 1, tags: ['Échange'], name: 'Ayala Pines', image_url: 'https://example.test/a.jpg',
@@ -129,6 +113,9 @@ describe('migration v1 → v5', () => {
     // v5 : les anciens noms d'étiquettes sont vidés, en attendant leurs ids.
     expect((await db.copies.get('c1'))?.tags).toEqual([]);
     expect(await db.cards.get(CARD)).toMatchObject({ name: 'Ayala Pines', image_url: 'https://example.test/a.jpg', rarity: 'C' });
+    // v9 : la table des mises en vente disparaît avec son contenu.
+    expect(db.tables.map((t) => t.name)).not.toContain('listings');
+    expect(db.backendDB().objectStoreNames.contains('listings')).toBe(false);
     await db.delete();
   });
 });

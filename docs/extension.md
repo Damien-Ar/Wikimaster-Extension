@@ -51,7 +51,7 @@ La logique est dans `src/lib/` (sans dépendance au navigateur, donc testable) :
 
 ### Règle de stockage
 
-IndexedDB ne contient que des données métier (cartes, exemplaires, prix, ventes, étiquettes, familles, tirages).
+IndexedDB ne contient que des données métier (cartes, exemplaires, prix, étiquettes, familles, tirages).
 L'état technique des jobs vit dans `chrome.storage.local` : `priceWorker` (pause, dernière requête), `collectionLastLoads` (dernier chargement réussi par rareté) et `displaySettings` (réglages d'affichage).
 
 ### Clone de la collection
@@ -67,7 +67,8 @@ La base est une copie locale de la collection, alimentée de deux façons :
 | --- | --- |
 | `GET /api/my-collection…` (lecture par l'extension) | Exemplaires écrits dans `copies`, cartes dans `cards`, prix mis en file. |
 | `POST /api/packs/open` | Les cartes tirées rejoignent `cards`, leurs exemplaires (`user_card_id`, brillante, favori, étiquettes depuis `owned_copies`) rejoignent `copies`, leurs prix passent en file, et chaque carte tirée entre dans le journal `pulls`. Rejouer la même réponse ne crée pas de doublon et ne compte pas deux fois. |
-| `POST /api/marketplace` (mise en vente dans l'interface du site) | Le `card_id` du payload est l'id de l'exemplaire : après une réponse positive, il quitte `copies` et la vente entre dans `listings`. |
+| `POST /api/marketplace` (mise en vente dans l'interface du site) | Le `card_id` du payload est l'id de l'exemplaire : après une réponse positive, il quitte `copies` (rien d'autre n'est gardé de la vente). |
+| `DELETE /api/marketplace/{id}` (annulation d'une vente, `id` = uuid de la vente) | Rien n'est lu dans le corps ni la réponse. Après une réponse 2xx, le script de contenu envoie `sale:cancelled` ; le service worker attend environ 1 s puis lance le chargement incrémental (toutes raretés, sans relecture complète), sauf si un chargement tourne déjà. La carte revenue (nouvel id, en tête de `sort=added`) est lue, en général dès la première page. Même URL en GET : inspection d'une enchère (ligne `GET /api/marketplace/{id}`), jamais confondue. |
 | Supabase `POST /rest/v1/user_card_tags` | Étiquette ajoutée à `copies.tags`. |
 | Supabase `DELETE /rest/v1/user_card_tags?user_card_id=eq.…&tag_id=eq.…` | Étiquette retirée de `copies.tags`. |
 | Supabase `/rest/v1/tags` | Création ou modification (quand la réponse renvoie la ligne) et suppression dans `tags`. |
@@ -82,7 +83,7 @@ Les ventes lancées par le bouton de l'extension partent du monde isolé et ne p
 
 ## Base de données
 
-Base Dexie `wikimaster`, version 8 (`src/lib/db/db.ts`). Schémas Zod dans `src/lib/db/schemas.ts`. Dates en millisecondes (`Date.now()`). Raretés : `C`, `PC`, `R`, `SR`, `UR`, `L`.
+Base Dexie `wikimaster`, version 9 (`src/lib/db/db.ts`). Schémas Zod dans `src/lib/db/schemas.ts`. Dates en millisecondes (`Date.now()`). Raretés : `C`, `PC`, `R`, `SR`, `UR`, `L`.
 
 | Table | Clé | Index | Contenu |
 | --- | --- | --- | --- |
@@ -91,13 +92,12 @@ Base Dexie `wikimaster`, version 8 (`src/lib/db/db.ts`). Schémas Zod dans `src/
 | `tags` | `tag_id` | `name` | Étiquettes du joueur (nom, couleur). |
 | `prices` | `[card_id+rarity]` | `card_id`, `loaded_at` | `count`, `avg`, `min`, `max`, `stats_date`, `loaded_at`. |
 | `price_queue` | `[card_id+rarity]` | `card_id`, `[priority+enqueued_at]` | Demandes de prix en attente (`priority`, `enqueued_at`, `attempts`). |
-| `listings` | `listing_id` | `card_id`, `[card_id+rarity]`, `status`, `listed_at`, `copy_id` | Mises en vente du joueur, avec l'état de l'exemplaire vendu (brillante, favori, étiquettes) pour le restaurer s'il revient invendu. |
 | `families` | `family_id` | `name`, `updated_at`, `*card_ids` | Familles : nom, `card_ids`, `cover_card_id`, dates. |
 | `pulls` | `pull_id` | `rarity`, `pulled_at` | Journal des tirages, une ligne par carte tirée : `card_id`, rareté, brillante, `pulled_at`. `pull_id` est l'id de l'exemplaire tiré (`user_card_id`, le `copy_id` de `copies`). |
 
-Comportement du site à connaître : mettre une carte en vente la retire de la collection ; si elle ne se vend pas, elle revient avec un **nouvel** id d'exemplaire (et réapparaît en tête de `sort=added`).
+Comportement du site à connaître : mettre une carte en vente la retire de la collection ; si elle ne se vend pas, elle revient avec un **nouvel** id d'exemplaire (et réapparaît en tête de `sort=added`). L'extension ne garde donc pas trace des ventes : l'exemplaire vendu quitte `copies`, et la resynchronisation rattrape celui qui revient (une annulation faite dans l'onglet la déclenche d'elle-même, voir `DELETE /api/marketplace/{id}`).
 
-Historique des versions : v1 `copies`, `prices`, `listings` · v2 `cards` (nom et image quittent `copies`) · v3 `prices` gagne `stats_date` et `loaded_at` · v4 `price_queue` · v5 `tags`, `copies.tags` passe aux ids · v6 `listings.copy_id` · v7 `families` · v8 `pulls`.
+Historique des versions : v1 `copies`, `prices`, `listings` · v2 `cards` (nom et image quittent `copies`) · v3 `prices` gagne `stats_date` et `loaded_at` · v4 `price_queue` · v5 `tags`, `copies.tags` passe aux ids · v6 `listings.copy_id` · v7 `families` · v8 `pulls` · v9 suppression de `listings` (elle ne servait qu'au statut « En vente » des Familles, et rien ne clôturait une vente : le statut restait `active` pour toujours ; une carte invendue revient de toute façon avec un nouvel id).
 
 ## Prix
 
@@ -149,7 +149,9 @@ Sur `/collection`, sous l'en-tête, la barre d'action reprise du legacy (boutons
 
 « Charger la collection » ouvre la fenêtre du legacy : choix des raretés (préréglages Rares / Courantes / Toutes) et option « Relire toute la collection ». Le service worker lit `sort=added` avec un `rarity=` par rareté choisie (aucun si toutes). Sans relecture complète, il s'arrête aux exemplaires déjà connus quand « connus + nouveaux » tombe juste sur le total du site. Une lecture complète retire les exemplaires disparus (vendus, échangés). Les prix des cartes lues passent en file au fil des pages. Un chargement en cours reste suivi après un rechargement de la page.
 
-Code : `src/lib/collection/loadAll.ts`, `CollectionModal.svelte`, `collectionJob.svelte.ts`.
+**Rattrapage après une vente annulée.** Le message `sale:cancelled` (vente annulée sur le site, depuis n'importe quelle page) lance ce même chargement incrémental pour toutes les raretés, après environ 1 s (le site peut mettre un instant à remettre la carte). La décision est prise dans le service worker, qui tient le seul état de chargement du navigateur : rien n'est lancé si un chargement tourne déjà, et plusieurs annulations rapprochées partagent la même attente, donc un seul chargement. Sa réponse renvoie l'état du chargement : la barre (bouton « Charger la collection » qui affiche la progression, puis le résumé) et la fin de chargement (badges, doublons, Familles) le suivent comme un chargement lancé à la main. Rien n'est gardé en base.
+
+Code : `src/lib/collection/loadAll.ts`, `src/lib/collection/catchUp.ts`, `CollectionModal.svelte`, `collectionJob.svelte.ts`.
 
 ### Badges de prix
 
@@ -165,7 +167,7 @@ La vente part de la page (`POST /api/marketplace` `{ card_id, base_amount, durat
 
 1. exemplaire non favori d'abord, confirmation si seul un favori est disponible ;
 2. si l'id est périmé, nouvel essai avec un autre exemplaire (recherche `GET /api/my-collection?sort=rarity&q=…`, ventes en cours via `GET /api/marketplace/mine`) ;
-3. l'exemplaire vendu quitte `copies`, la vente entre dans `listings`.
+3. l'exemplaire vendu (et les exemplaires qui se sont révélés périmés) quitte `copies` ; rien d'autre n'est enregistré.
 
 Code : `SaleModal.svelte`, `selling.ts`, `src/lib/market/listing.ts`, `src/lib/market/sale.ts`.
 
@@ -201,8 +203,8 @@ Code : `src/lib/settings.ts`, `displaySettings.ts`, `style.css`.
 Lien « Familles » dans le menu du site, après « Collection ». Il ouvre sans rechargement la page `/collection?wm=familles`, rendue par l'extension dans le `<main>` du site.
 
 - **Liste** : image, progression, coût pour compléter ; création d'une famille.
-- **Détail** (`&famille=<id>`) : filtres Toutes / Possédées / En vente / Manquantes. En mode édition : ajout et retrait de cartes, choix de l'image, renommage, suppression.
-- **Modèle** : une famille référence des cartes par `card_id`, quelle que soit la rareté de l'exemplaire possédé. La possession se calcule dans la base (`copies`, et `listings` actives pour « En vente », qui compte comme possédée), sans appel au site. Pas d'import des familles du legacy.
+- **Détail** (`&famille=<id>`) : filtres Toutes / Possédées / Manquantes. En mode édition : ajout et retrait de cartes, choix de l'image, renommage, suppression.
+- **Modèle** : une famille référence des cartes par `card_id`, quelle que soit la rareté de l'exemplaire possédé. La possession se calcule dans la base (`copies`), sans appel au site : une carte est possédée (au moins un exemplaire) ou manquante. Une carte mise en vente a quitté la collection, elle est donc manquante. Pas d'import des familles du legacy.
 - **Ajout de cartes** : recherche dans le catalogue du site `GET /api/cards?page=…&q=…&rarity=…&sort=name[&wishlist=1]`, filtres liste de souhaits et raretés comme sur le site, page suivante via `searchHasMore`. Les cartes lues sont enregistrées dans `cards`.
 - **Prix** : badge de prix moyen sur les cartes manquantes ; en-tête avec la valeur totale (somme des moyennes, une fois par carte) et le coût pour compléter (somme des moyennes des manquantes). Une carte invendue ou sans prix n'entre dans aucune somme et est signalée. Détail en p1, liste en p5 ; la page se relit toutes les 5 s tant que des prix sont en attente.
 - **Marché des manquantes** : panneau du legacy. « Rechercher toutes les manquantes » choisit quelques mots partagés par les titres (au moins deux cartes par mot, sinon le titre principal) et lit `GET /api/marketplace?page=…&limit=50&sort=recent&q=…`. Une enchère n'est rattachée qu'à la carte de même `card_id`. Chaque carte a aussi sa propre recherche. Les annonces restent en mémoire de l'onglet.

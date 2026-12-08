@@ -72,10 +72,8 @@
   >
     {rarity}
   </div>
-  {#if view.status === 'listed'}
-    <div class="wm-family-card-status" data-status="listed" title="Ton exemplaire est en vente sur le marché">En vente</div>
-  {:else if view.copies > 1 || view.shiny}
-    <div class="wm-family-card-status" data-status="owned" title={copiesTitle}>
+  {#if view.copies > 1 || view.shiny}
+    <div class="wm-family-card-status" title={copiesTitle}>
       {view.shiny ? '✦ ' : ''}×{view.copies}
     </div>
   {/if}

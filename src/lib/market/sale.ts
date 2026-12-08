@@ -82,58 +82,31 @@ export async function buildSaleData(db: WikiMasterDB, now: number = Date.now()):
   };
 }
 
-/** Une mise en vente a réussi : l'exemplaire quitte la collection, la vente est enregistrée. */
+/**
+ * Une mise en vente a réussi : l'exemplaire quitte la collection. Rien d'autre n'est gardé :
+ * s'il ne se vend pas, il revient avec un nouvel id et la resynchronisation le rattrape.
+ */
 export async function recordListing(
   db: WikiMasterDB,
   sale: {
-    card_id: string;
-    rarity: Rarity;
     copy_id: string;
-    amount: number;
-    listing_id: string | null;
     /** Exemplaires qui se sont révélés invalides (déjà vendus, en vente…). */
     stale: string[];
   },
-  now: number = Date.now(),
 ) {
-  await db.transaction('rw', db.copies, db.listings, async () => {
-    // L'exemplaire vendu garde ses étiquettes dans la vente avant de quitter la collection.
-    const sold = await db.copies.get(sale.copy_id);
-    await db.listings.put({
-      listing_id: sale.listing_id ?? `copy:${sale.copy_id}`,
-      card_id: sale.card_id,
-      copy_id: sale.copy_id,
-      rarity: sold?.rarity ?? sale.rarity,
-      shiny: sold?.shiny ?? false,
-      starred: sold?.starred ?? false,
-      tags: sold?.tags ?? [],
-      price: sale.amount,
-      status: 'active',
-      listed_at: now,
-      closed_at: null,
-    });
-    // Exemplaire vendu et ceux qui se sont révélés absents (déjà en vente, plus possédés).
-    await db.copies.bulkDelete([sale.copy_id, ...sale.stale]);
-  });
+  await db.copies.bulkDelete([sale.copy_id, ...sale.stale]);
 }
 
 /**
- * Vente faite dans l'interface du site : on ne connaît que l'id de l'exemplaire.
+ * Vente faite dans l'interface du site : l'exemplaire quitte la collection.
  * Renvoie false si l'exemplaire est inconnu de l'extension (rien à retirer).
  */
-export async function recordSiteListing(
-  db: WikiMasterDB,
-  sale: { copy_id: string; amount: number; listing_id: string | null },
-  now: number = Date.now(),
-): Promise<boolean> {
-  const copy = await db.copies.get(sale.copy_id);
-  if (!copy) return false;
-  await recordListing(
-    db,
-    { card_id: copy.card_id, rarity: copy.rarity, copy_id: copy.copy_id, amount: sale.amount, listing_id: sale.listing_id, stale: [] },
-    now,
-  );
-  return true;
+export async function recordSiteListing(db: WikiMasterDB, sale: { copy_id: string }): Promise<boolean> {
+  return db.transaction('rw', db.copies, async () => {
+    if (!(await db.copies.get(sale.copy_id))) return false;
+    await db.copies.delete(sale.copy_id);
+    return true;
+  });
 }
 
 /** Exemplaires défaussés sur le site : ils quittent la collection. Renvoie le nombre retiré. */

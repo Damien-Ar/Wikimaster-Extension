@@ -40,7 +40,7 @@ Ordre suggéré : 28.
 
 Suivis techniques en attente :
 
-- Échange accepté, favori, annulation de vente : endpoints pas encore observés, donc pas interceptés. La resynchronisation les rattrape en partie.
+- Échange accepté : endpoint pas encore observé.
 - Relier les étiquettes aux familles (`tag_id`), prévu par le schéma.
 
 ## À décider
