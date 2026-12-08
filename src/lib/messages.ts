@@ -9,6 +9,8 @@ export type MarketSearchResponse = Awaited<ReturnType<typeof searchMarket>>;
 import type { recordListing, recordSiteListing } from './market/sale';
 import type { recordAuctions } from './market/auctions';
 import type { TagChanges } from './market/siteListing';
+import type { ConflictChoice } from './families/transfer';
+export type { ConflictChoice, FamilyFileEntry, ImportPreview, ImportResult } from './families/transfer';
 import type { ShownCard, ShownCardPrice } from './prices/lookup';
 import type { PriceRequest } from './prices/queue';
 import type { WorkerStatus } from './prices/worker';
@@ -78,6 +80,19 @@ export type Request =
   | { type: 'families:remove-card'; family_id: string; card_id: string }
   /** card_id null : image automatique. Réponse : Response<null>. */
   | { type: 'families:set-cover'; family_id: string; card_id: string | null }
+  /** Familles choisies, au format du fichier d'export. Réponse : Response<FamilyFileEntry[]>. */
+  | { type: 'families:export'; family_ids: string[] }
+  /** Contenu d'un fichier à importer : validation, conflits, cartes inconnues. Rien n'est écrit. Réponse : Response<ImportPreview>. */
+  | { type: 'families:import-preview'; text: string }
+  /**
+   * Importe le fichier ; choices : écraser ou dupliquer, par position dans le fichier, pour les familles
+   * dont l'id existe déjà (sans choix : dupliquer). Réponse : Response<ImportResult>.
+   */
+  | { type: 'families:import'; text: string; choices: Record<number, ConflictChoice> }
+  /** Cartes des familles absentes de la table cards. Réponse : Response<string[]>. */
+  | { type: 'families:unknown-cards' }
+  /** Lignes Supabase de cartes lues par la page (import) : enregistrées dans cards. Réponse : Response<string[]> (ids enregistrés). */
+  | { type: 'families:card-rows'; rows: unknown[] }
   /** Une page du catalogue du site (/api/cards), enregistrée dans cards. Réponse : Response<CatalogSearchResponse>. */
   | { type: 'cards:search-catalog'; search: CatalogQuery; family_id: string | null }
   /** Une page du marché pour une requête texte (cartes manquantes des familles). Réponse : Response<MarketSearchResponse>. */

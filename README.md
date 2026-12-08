@@ -125,6 +125,22 @@ Sur l’accueil, « Rechercher toutes les manquantes » fait la même recherche 
 (une fois chaque carte, avec ses familles) ; les résultats sont partagés par carte avec les panneaux des familles.
 Logique dans `src/lib/families/families.ts` et `src/lib/families/market.ts`.
 
+### Export / import des familles
+
+Le bouton « Exporter / importer » de la liste des familles (« Importer un fichier » quand il n’y en a aucune) ouvre une fenêtre :
+une case par famille (toutes cochées, « Tout cocher / Tout décocher »), « Télécharger » enregistre
+`wikimasters-familles-AAAA-MM-JJ.json`, et « Importer un fichier » lit un fichier du même format :
+
+```json
+[{ "id": "<family_id>", "name": "…", "cards": ["<card_id>", "…"], "picture": "<card_id>", "updated_at": "2026-12-08T10:00:00.000Z" }]
+```
+
+Seul `cards` est obligatoire ; une entrée invalide fait refuser tout le fichier (le message donne son numéro). Une famille dont
+l’id existe déjà se choisit **Écraser** ou **Dupliquer** (dupliquer par défaut), avec nom, nombre de cartes et date des deux versions.
+Les cartes inconnues de l’extension sont lues sur Supabase par lots de 50 (`id=in.(…)`), avec la session du site ; si la page
+ne l’a pas encore vue, l’import se fait quand même et la fenêtre indique comment les charger ensuite (« Les lire sur le site »).
+Logique dans `src/lib/families/transfer.ts`.
+
 ## Statistiques de tirage
 
 Sur `/pulls`, sous le sous-titre de l’en-tête « Ouvrir un paquet », le panneau « Vos statistiques » de l’ancienne extension :

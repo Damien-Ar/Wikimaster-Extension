@@ -378,6 +378,52 @@ export function cardRowUrl(cardId: string): string {
   return `${SUPABASE_ORIGIN}/rest/v1/cards?select=${CARD_COLUMNS}&id=eq.${encodeURIComponent(cardId)}`;
 }
 
+/** Ids par lecture groupée de cartes (import des familles) : l'URL reste courte (~2 000 caractères). */
+export const CARD_ROWS_BATCH = 50;
+
+/** Valeur d'un filtre PostgREST « in.(…) » : entre guillemets si elle contient un séparateur. */
+const inValue = (v: string) => (/[,()"\\\s]/.test(v) ? `"${v.replace(/["\\]/g, '\\$&')}"` : v);
+
+/** Lecture groupée de cartes : id=in.(a,b,c), mêmes colonnes que cardRowUrl. */
+export function cardRowsUrl(cardIds: readonly string[]): string {
+  const list = cardIds.map((id) => encodeURIComponent(inValue(id))).join(',');
+  return `${SUPABASE_ORIGIN}/rest/v1/cards?select=${CARD_COLUMNS}&id=in.(${list})`;
+}
+
+/** Extension → page : lire un lot de cartes sur Supabase avec la session du site. */
+export type FetchCardsRequest = { source: typeof PAGE_MESSAGE_SOURCE; type: 'fetch-cards-request'; request_id: string; card_ids: string[] };
+/**
+ * Page → extension : lignes lues (tableau PostgREST), ou erreur. error 'no-session' : la page n'a pas encore vu
+ * d'appel Supabase du site, elle n'a donc pas d'en-têtes d'authentification à reprendre.
+ */
+export type CardsFetchedMessage = {
+  source: typeof PAGE_MESSAGE_SOURCE;
+  type: 'cards-fetched';
+  request_id: string;
+  rows: unknown[] | null;
+  error: string | null;
+};
+
+/** Erreur de CardsFetchedMessage quand la session Supabase du site n'a pas encore été vue. */
+export const NO_SUPABASE_SESSION = 'no-session';
+
+export function isFetchCardsRequest(data: unknown): data is FetchCardsRequest {
+  const msg = data as Partial<FetchCardsRequest> | null;
+  return (
+    msg?.source === PAGE_MESSAGE_SOURCE &&
+    msg.type === 'fetch-cards-request' &&
+    typeof msg.request_id === 'string' &&
+    Array.isArray(msg.card_ids) &&
+    msg.card_ids.length > 0 &&
+    msg.card_ids.every((id) => typeof id === 'string' && !!id)
+  );
+}
+
+export function isCardsFetchedMessage(data: unknown): data is CardsFetchedMessage {
+  const msg = data as Partial<CardsFetchedMessage> | null;
+  return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'cards-fetched' && typeof msg.request_id === 'string';
+}
+
 export function isFetchCardRequest(data: unknown): data is FetchCardRequest {
   const msg = data as Partial<FetchCardRequest> | null;
   return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'fetch-card-request' && typeof msg.card_id === 'string' && !!msg.card_id;

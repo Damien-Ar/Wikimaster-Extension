@@ -4,7 +4,11 @@ import {
   inspectedCardId,
   type CardInspectedMessage,
   cardRowUrl,
+  cardRowsUrl,
   isFetchCardRequest,
+  isFetchCardsRequest,
+  NO_SUPABASE_SESSION,
+  type CardsFetchedMessage,
   isTagCopyRequest,
   tagCopyRequestInit,
   type TagCopyResult,
@@ -42,6 +46,8 @@ import {
  * - GET /api/marketplace et /api/marketplace/{id} : cartes vues sur le marché (et enchère inspectée) ;
  * - Supabase GET /rest/v1/cards?select=summary&id=eq.… : carte inspectée dans la collection ;
  * - GET /api/trades : échanges affichés sur /trades (cartes enregistrées, prix et mini-cartes).
+ * Il lit aussi, à la demande du script de contenu, des cartes sur Supabase avec la session du site
+ * (carte inspectée inconnue, cartes d'un fichier de familles importé).
  * Les ventes faites par le bouton de l'extension partent du monde isolé et ne passent pas ici.
  */
 export default defineContentScript({
@@ -124,6 +130,24 @@ export default defineContentScript({
       originalFetch(cardRowUrl(card_id), { headers: { ...supabaseHeaders, accept: 'application/json' } })
         .then((res) => (res.ok ? res.json() : null))
         .then(answer, () => answer(null));
+    });
+
+    // Lecture groupée de cartes (import des familles) : un lot à la fois, le rythme est tenu par le script de contenu.
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || event.origin !== origin || !isFetchCardsRequest(event.data)) return;
+      const { request_id, card_ids } = event.data;
+      const answer = (rows: unknown[] | null, error: string | null) => {
+        const message: CardsFetchedMessage = { source: PAGE_MESSAGE_SOURCE, type: 'cards-fetched', request_id, rows, error };
+        window.postMessage(message, origin);
+      };
+      if (!supabaseHeaders) return answer(null, NO_SUPABASE_SESSION);
+      originalFetch(cardRowsUrl(card_ids), { headers: { ...supabaseHeaders, accept: 'application/json' } })
+        .then(async (res) => {
+          if (!res.ok) return answer(null, `Supabase : HTTP ${res.status}`);
+          const json: unknown = await res.json();
+          answer(Array.isArray(json) ? json : null, Array.isArray(json) ? null : 'Réponse Supabase inattendue.');
+        })
+        .catch((err: unknown) => answer(null, err instanceof Error ? err.message : String(err)));
     });
 
     // Le script de contenu redemande les échanges déjà lus par la page (réponse arrivée avant qu'il écoute).

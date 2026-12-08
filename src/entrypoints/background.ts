@@ -24,6 +24,7 @@ import {
   renameFamily,
   setFamilyCover,
 } from '@/lib/families/families';
+import { applyImport, exportFromDb, parseFamilyFile, previewImport, saveCardRows, unknownFamilyCards } from '@/lib/families/transfer';
 import type { CollectionLoadOptions } from '@/lib/collection/loadAll';
 import type { Rarity } from '@/lib/db/schemas';
 import type { CollectionJob, CollectionStatus, Request } from '@/lib/messages';
@@ -287,6 +288,24 @@ export default defineBackground(() => {
         return reply(removeCardFromFamily(db, message.family_id, message.card_id), sendResponse, 'retrait de la carte impossible');
       case 'families:set-cover':
         return reply(setFamilyCover(db, message.family_id, message.card_id).then(() => null), sendResponse, 'choix de l’image impossible');
+      case 'families:export':
+        return reply(exportFromDb(db, message.family_ids), sendResponse, 'export des familles impossible');
+      case 'families:import-preview':
+        return reply(
+          Promise.resolve().then(() => previewImport(db, parseFamilyFile(message.text))),
+          sendResponse,
+          'lecture du fichier de familles impossible',
+        );
+      case 'families:import':
+        return reply(
+          Promise.resolve().then(() => applyImport(db, parseFamilyFile(message.text), message.choices)),
+          sendResponse,
+          'import des familles impossible',
+        );
+      case 'families:unknown-cards':
+        return reply(unknownFamilyCards(db), sendResponse, 'cartes des familles indisponibles');
+      case 'families:card-rows':
+        return reply(saveCardRows(db, message.rows), sendResponse, 'enregistrement des cartes importées impossible');
       case 'families:market-search':
         return reply(searchMarket(db, message.query, message.page), sendResponse, 'recherche sur le marché impossible');
       case 'cards:search-catalog':

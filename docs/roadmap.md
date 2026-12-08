@@ -20,7 +20,7 @@
 | 5 | « Plus chères » | Même fenêtre, lue dans le clone (étiquettes, favoris, « Sans étiquette »). |
 | 6 | Mise en vente | Depuis « Plus chères » et « Mes doublons », durée par défaut 1 h, ventes du site aussi suivies. |
 | 7 | « Voir les doublons » | Même fenêtre, plus vente et étiquettes depuis la fenêtre. |
-| 9 | Familles | Page `/collection?wm=familles` : liste, détail, ajout depuis le catalogue, prix, marché des manquantes. Partage par code non repris. |
+| 9 | Familles | Page `/collection?wm=familles` : liste, détail, ajout depuis le catalogue, prix, marché des manquantes. Export / import en fichier JSON (choix des familles, conflits écraser / dupliquer, cartes inconnues lues sur Supabase). |
 | 13 | Statistiques de tirage par rareté | Panneau « Vos statistiques » sur /pulls, calculé sur le journal `pulls` (une ligne par carte tirée, alimenté par `POST /api/packs/open`). Anciennes stats `wm_pull_stats_v1` non importées. |
 | 15 | Valeur des échanges | Sur /trades, bouton « Valeurs » par échange : prix moyen de chaque carte (p1), WikiBidous et total de chaque côté (« Total connu » si une carte est invendue ou sans prix). Interception de `GET /api/trades` ; lecture par l'extension seulement si la page n'a rien chargé. |
 | 16 | Prévisualisation des cartes d'un échange | Mini-cartes (image, rareté, titre complet) devant les noms tronqués de /trades, images depuis la réponse ou `cards`. |

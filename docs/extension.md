@@ -44,7 +44,7 @@ Les quatre pièces :
 
 1. **`src/entrypoints/site-hook.content.ts`**, injecté dans le monde MAIN au `document_start`. Il enveloppe `fetch` et `XMLHttpRequest` avant le code du site, lit la requête (méthode, corps) et une copie de la réponse, sans jamais les modifier ni les retarder. Il transmet ce qu'il voit par `window.postMessage`.
 2. **`src/entrypoints/wikimasters.content/`**, script de contenu du monde isolé. Il relaie les messages du hook au service worker, pose la barre d'outils, les badges de prix, le bouton Wikipédia, le lien « Familles », et monte les composants Svelte.
-3. **`src/entrypoints/background.ts`**, le service worker. Seul à écrire dans la base. Il répond aux messages typés de `src/lib/messages.ts` (`collection:*`, `prices:*`, `sale:*`, `packs:opened`, `pulls:*`, `tags:changed`, `cards:*`, `market:seen`, `families:*`, `trades:*`), lance le chargement de la collection et fait tourner le job des prix.
+3. **`src/entrypoints/background.ts`**, le service worker. Seul à écrire dans la base. Il répond aux messages typés de `src/lib/messages.ts` (`collection:*`, `prices:*`, `sale:*` dont `sale:cancelled`, `packs:opened`, `pulls:*`, `tags:changed`, `cards:*`, `market:seen`, `families:*` dont l'export / import `families:export`, `families:import-preview`, `families:import`, `families:card-rows`, `families:unknown-cards`, `trades:*`), lance le chargement de la collection et fait tourner le job des prix.
 4. **`src/entrypoints/popup/`**, le popup : nombre de lignes par table (dont « Tirages »), état de la file des prix (prochaines cartes et leur priorité), réglages d'affichage. Le chargement de la collection se lance depuis la barre de /collection.
 
 La logique est dans `src/lib/` (sans dépendance au navigateur, donc testable) : `api/` (client HTTP), `collection/`, `prices/`, `market/`, `cards/`, `families/`, `trades/`, `db/`.
@@ -77,7 +77,13 @@ La base est une copie locale de la collection, alimentée de deux façons :
 | `GET /api/trades` | Cartes des échanges enregistrées dans `cards` (une fiche connue garde ce que la réponse ne donne pas). Les échanges restent en mémoire de l'onglet. Si la page a lu la réponse avant que le script de contenu écoute, le hook la renvoie ; sans aucune réponse 2,5 s après l'arrivée sur /trades, l'extension lit `/api/trades` elle-même, une fois par visite (le legacy le faisait à chaque visite). |
 | Supabase `GET /rest/v1/cards?select=summary&id=eq.…` | Le site ouvre le détail d'une carte : son prix passe en tête de file (raretés de ses exemplaires, à défaut celle du catalogue). Si la carte est inconnue, sa ligne Supabase est lue et enregistrée. |
 
-Supabase : `cyrxjeppjqsxxjayfrur.supabase.co/rest/v1/`. Les requêtes Supabase de l'extension (étiquettes posées depuis « Mes doublons ») partent de la page avec les en-têtes d'authentification du site, gardés en mémoire seulement.
+Supabase : `cyrxjeppjqsxxjayfrur.supabase.co/rest/v1/`. Les requêtes Supabase de l'extension partent de la page avec les en-têtes d'authentification du site (`apikey`, `Authorization`), repris du dernier appel du site à Supabase et gardés en mémoire seulement :
+
+| Requête de l'extension | Usage |
+| --- | --- |
+| `POST` / `DELETE /rest/v1/user_card_tags` | Étiquettes posées ou retirées depuis « Mes doublons » (`tag-copy-request`). |
+| `GET /rest/v1/cards?select=<colonnes>&id=eq.<id>` | Carte inspectée inconnue de l'extension (`fetch-card-request`). |
+| `GET /rest/v1/cards?select=<colonnes>&id=in.(a,b,…)` | Cartes inconnues d'un fichier de familles importé : lots de 50, un à la fois, 1 à 2 s d'écart (`fetch-cards-request` → `cards-fetched`). |
 
 Les ventes lancées par le bouton de l'extension partent du monde isolé et ne passent pas par le hook : elles mettent la base à jour elles-mêmes (`sale:listed`).
 
@@ -138,6 +144,7 @@ Autres rythmes :
 | Requêtes | Rythme |
 | --- | --- |
 | Pages de collection (`/api/my-collection`) | 1 à la fois, 1 à 2 s d'écart ; limite du site : `Retry-After` ou 2 min, même page relue, 5 attentes au plus ; erreur 5xx : 3 essais ; s'arrête à la dernière page annoncée par le site, ou sur une page courte ou vide. |
+| Cartes d'un import de familles (Supabase `cards?id=in.(…)`) | Lots de 50, 1 à la fois, 1 à 2 s d'écart ; arrêt à la première erreur. |
 | Recherche marché des familles (`/api/marketplace?q=…`) | 3 pages au plus par mot, 1 à 2 s d'écart, arrêt sur limite du site. |
 | Catalogue (`/api/cards`) | Une page par clic ou changement de filtre, jamais à la frappe. |
 
@@ -207,9 +214,45 @@ Lien « Familles » dans le menu du site, après « Collection ». Il ouvre sans
 - **Modèle** : une famille référence des cartes par `card_id`, quelle que soit la rareté de l'exemplaire possédé. La possession se calcule dans la base (`copies`), sans appel au site : une carte est possédée (au moins un exemplaire) ou manquante. Une carte mise en vente a quitté la collection, elle est donc manquante. Pas d'import des familles du legacy.
 - **Ajout de cartes** : recherche dans le catalogue du site `GET /api/cards?page=…&q=…&rarity=…&sort=name[&wishlist=1]`, filtres liste de souhaits et raretés comme sur le site, page suivante via `searchHasMore`. Les cartes lues sont enregistrées dans `cards`.
 - **Prix** : badge de prix moyen sur les cartes manquantes ; en-tête avec la valeur totale (somme des moyennes, une fois par carte) et le coût pour compléter (somme des moyennes des manquantes). Une carte invendue ou sans prix n'entre dans aucune somme et est signalée. Détail en p1, liste en p5 ; la page se relit toutes les 5 s tant que des prix sont en attente.
+- **Export / import** : bouton « Exporter / importer » de la liste (« Importer un fichier » sur la liste vide). Voir ci-dessous.
 - **Marché des manquantes** : panneau du legacy. « Rechercher toutes les manquantes » choisit quelques mots partagés par les titres (au moins deux cartes par mot, sinon le titre principal) et lit `GET /api/marketplace?page=…&limit=50&sort=recent&q=…`. Une enchère n'est rattachée qu'à la carte de même `card_id`. Chaque carte a aussi sa propre recherche. Les annonces restent en mémoire de l'onglet.
 
-Code : `src/lib/families/families.ts`, `src/lib/families/market.ts`, `src/lib/cards/catalog.ts`, `FamiliesPage.svelte`, `FamilyCard.svelte`, `AddCardsModal.svelte`, `MarketPanel.svelte`, `familiesRoute.ts`.
+#### Export et import en JSON
+
+Fenêtre `FamilyTransferModal.svelte`. **Export** : une case par famille (toutes cochées, « Tout cocher / Tout décocher »), « Télécharger » crée le fichier dans la page (Blob + lien `download`, pas de permission `downloads`) : `wikimasters-familles-AAAA-MM-JJ.json`, JSON indenté, familles triées par nom.
+
+Format : un tableau, une entrée par famille.
+
+```json
+[
+  {
+    "id": "<family_id>",
+    "name": "Monuments de Paris",
+    "cards": ["<card_id>", "<card_id>"],
+    "picture": "<card_id>",
+    "updated_at": "2026-12-08T10:00:00.000Z"
+  }
+]
+```
+
+`cards` = `card_ids`, `picture` = `cover_card_id` (`null` pour l'image automatique), `updated_at` en ISO 8601. Les exemplaires du joueur ne sont pas exportés.
+
+**Lecture** (`parseFamilyFile`, schéma Zod) : seul `cards` est obligatoire (tableau de chaînes non vides, doublons retirés). Sans `name` (ou nom vide) : « Famille importée N » (N = position dans le fichier) ; nom ramené à 80 caractères. `picture` absente ou hors de `cards` : image automatique. `updated_at` absente ou illisible : ignorée (un nombre en ms est aussi accepté). Un `id` répété dans le fichier ne sert qu'à sa première entrée, les suivantes sont de nouvelles familles. Les champs inconnus sont ignorés. Fichier refusé en entier, avec un message (numéro de l'entrée fautive), s'il n'est pas du JSON, pas un tableau, vide, ou si une entrée n'a pas de `cards` valide ; 5 Mo au plus.
+
+**Import** : le service worker relit le fichier (`families:import-preview`) et signale les conflits (même `id` qu'une famille existante) ; la fenêtre montre pour chacun nom, nombre de cartes et date de modification des deux versions (« plus récente »), avec **Écraser** ou **Dupliquer** par famille et « Tout écraser / Tout dupliquer » ; **Dupliquer** est coché par défaut (rien n'est perdu sans choix explicite). Puis `families:import`, dans une transaction :
+
+- **Écraser** : la famille garde son id et sa date de création, et prend nom, cartes, image et `updated_at` du fichier.
+- **Dupliquer** : nouvelle famille, nouvel id ; « (importée) » s'ajoute au nom s'il est identique à celui de la famille existante.
+- **Pas de conflit** : création avec l'id du fichier (il est libre) ou un nouvel id.
+- Toute famille créée : `created_at` = maintenant ; `updated_at` = celui du fichier s'il est valide, sinon maintenant.
+
+Résumé : familles créées, écrasées, dupliquées ; cartes chargées, introuvables (ids listés), non chargées. La liste se relit.
+
+**Cartes inconnues** : les `card_ids` absents de `cards` sont lus sur Supabase par la page (monde MAIN, en-têtes `apikey` / `Authorization` du site), `GET /rest/v1/cards?select=<colonnes de cardRowUrl>&id=in.(a,b,…)`, par lots de 50, un lot à la fois, 1 à 2 s d'écart. Les lignes passent par `families:card-rows` et sont enregistrées dans `cards` avec le parsing de `supabaseCard.ts` (pas de mise en file des prix : la page famille s'en charge à l'affichage). Une carte absente de la réponse est « introuvable » : elle reste dans la famille mais n'est pas affichée (seules les cartes connues de `cards` le sont). À la première erreur, les lots restants ne sont pas demandés.
+
+Sans session Supabase vue par le hook (`supabaseHeaders` encore vide : aucun appel du site à Supabase depuis le chargement de l'onglet), l'import se fait quand même et le résumé compte les cartes non chargées, avec le conseil d'ouvrir le détail d'une carte dans Collection (le site lit alors `cards?select=summary` sur Supabase, ce qui donne la session), de revenir sur Familles sans recharger, puis d'utiliser « Les lire sur le site » : la fenêtre « Exporter / importer » signale en permanence les cartes des familles inconnues de l'extension (`families:unknown-cards`) et propose de les lire.
+
+Code : `src/lib/families/families.ts`, `src/lib/families/market.ts`, `src/lib/families/transfer.ts`, `src/lib/cards/catalog.ts`, `FamiliesPage.svelte`, `FamilyCard.svelte`, `AddCardsModal.svelte`, `MarketPanel.svelte`, `FamilyTransferModal.svelte`, `familyTransfer.ts`, `familiesRoute.ts`.
 
 ### Statistiques de tirage
 
