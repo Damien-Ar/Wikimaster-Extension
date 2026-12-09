@@ -4,10 +4,12 @@ import { createDb, priceSchema, type Price, type WikiMasterDB } from '../src/lib
 import {
   currentWeekStart,
   isAverageOutdated,
+  isSingleSale,
   needsReload,
   pickRecentWeek,
   previousWeekStart,
   priceFromHistory,
+  weeksBeforeCurrent,
 } from '../src/lib/prices/history';
 import { enqueuePrices, PRIORITY } from '../src/lib/prices/queue';
 import { INITIAL_WORKER_STATE, PriceWorker, priceHistoryPath, type WorkerState } from '../src/lib/prices/worker';
@@ -85,10 +87,36 @@ describe('fraîcheur', () => {
     expect(previousWeekStart(NOW)).toBe('2026-11-23');
   });
 
-  it('signale une moyenne de plus de deux semaines', () => {
-    expect(isAverageOutdated({ stats_date: '2026-11-23' }, NOW)).toBe(false);
-    expect(isAverageOutdated({ stats_date: '2026-11-16' }, NOW)).toBe(true);
+  it('compte les semaines (lundis UTC) avant la semaine courante', () => {
+    expect(weeksBeforeCurrent('2026-11-23', NOW)).toBe(1);
+    expect(weeksBeforeCurrent('2026-11-16', NOW)).toBe(2);
+    expect(weeksBeforeCurrent('2026-11-09', NOW)).toBe(3);
+    expect(weeksBeforeCurrent('2026-11-02', NOW)).toBe(4);
+  });
+
+  it('signale une moyenne vieille seulement pour N-3 et N-4', () => {
+    expect(isAverageOutdated({ stats_date: '2026-11-23' }, NOW)).toBe(false); // N-1
+    expect(isAverageOutdated({ stats_date: '2026-11-16' }, NOW)).toBe(false); // N-2
+    expect(isAverageOutdated({ stats_date: '2026-11-09' }, NOW)).toBe(true); // N-3
+    expect(isAverageOutdated({ stats_date: '2026-11-02' }, NOW)).toBe(true); // N-4
     expect(isAverageOutdated({ stats_date: null }, NOW)).toBe(false);
+  });
+
+  it('change de semaine le lundi à 0 h UTC', () => {
+    const sundayNight = Date.parse('2026-12-06T23:59:59Z');
+    const mondayMorning = Date.parse('2026-12-07T00:00:00Z');
+    // Dimanche soir, 16/11 est encore N-2 ; lundi 0 h UTC, il devient N-3.
+    expect(isAverageOutdated({ stats_date: '2026-11-16' }, sundayNight)).toBe(false);
+    expect(isAverageOutdated({ stats_date: '2026-11-16' }, mondayMorning)).toBe(true);
+    expect(isAverageOutdated({ stats_date: '2026-11-23' }, mondayMorning)).toBe(false);
+    // Lundi 7/12 à 0 h 30 heure de Paris : encore dimanche en UTC.
+    expect(isAverageOutdated({ stats_date: '2026-11-16' }, Date.parse('2026-12-07T00:30:00+01:00'))).toBe(false);
+  });
+
+  it('repère une moyenne d’une seule vente', () => {
+    expect(isSingleSale({ count: 1 })).toBe(true);
+    expect(isSingleSale({ count: 2 })).toBe(false);
+    expect(isSingleSale({ count: 0 })).toBe(false);
   });
 
   it('recharge un prix antérieur à la semaine du 23/11 s’il a été chargé il y a plus de 7 jours', () => {

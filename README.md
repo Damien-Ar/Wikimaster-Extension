@@ -38,7 +38,9 @@ Le popup affiche le nombre de lignes de chaque table, ce qui confirme que la bas
 ## Badges de prix sur le site
 
 Sur `/collection`, un script de contenu ajoute sous le titre de chaque carte un badge : moyenne de la semaine retenue
-(min, max et nombre de ventes en infobulle), « Invendue », ou ⏳ si la moyenne a plus de deux semaines.
+(min, max et nombre de ventes en infobulle), « Invendue », ou ⏳ si la moyenne est vieille (semaine retenue N-3 ou N-4).
+Une moyenne qui repose sur une seule vente s’affiche en rouge (prix peu fiable) ; les deux indicateurs se cumulent, et valent
+partout où une moyenne est affichée (marché, Familles, échanges, « Plus chères », « Mes doublons »).
 La carte est retrouvée dans `cards` par son titre : il faut avoir chargé la collection (bouton « Charger la collection » de /collection).
 Les prix manquants passent en tête de file ; le badge se met à jour à leur arrivée.
 La même page affiche sous l’en-tête « Collection » la barre d’action de l’ancienne extension. Son bouton « Charger la collection »
@@ -50,7 +52,7 @@ pause de 2 min sur limite du site. Sans relecture complète, il s’arrête sur 
 ## Vente rapide (« Plus chères »)
 
 Le bouton « Plus chères » de la barre ouvre la fenêtre « Cartes les plus chères » de l’ancienne extension : cartes possédées
-triées par prix moyen, filtres favoris / étiquettes, prix et durée communs (1 h par défaut) et un bouton « Mettre en vente » par carte.
+triées par prix moyen (⏳ et rouge comme les badges), filtres favoris / étiquettes, prix et durée communs (1 h par défaut) et un bouton « Mettre en vente » par carte.
 La mise en vente part de la page du site (`POST /api/marketplace`) : exemplaire non favori d’abord, confirmation si seul un favori
 est disponible, nouvel essai avec un autre exemplaire si l’identifiant est périmé. L’exemplaire vendu quitte `copies` (rien d’autre
 n’est enregistré). Les prix manquants passent en file à l’ouverture.

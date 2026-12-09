@@ -42,6 +42,7 @@ describe('doublons', () => {
       ['a', 2, 1, 1, false, 200, 200],
     ]);
     expect(summary).toEqual({ cards: 3, extra_copies: 4, priced_cards: 2, extra_value: 700 });
+    expect(rows.map((r) => r.price?.count ?? null)).toEqual([null, 2, 3]);
     expect(complete).toBe(false);
   });
 

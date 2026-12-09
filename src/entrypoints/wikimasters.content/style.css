@@ -26,6 +26,21 @@
   border-color: rgba(246, 197, 111, 0.55);
 }
 
+/*
+ * Moyenne d'une seule vente (data-single-sale) : prix en rouge, même rouge que les erreurs (#fca5a5).
+ * Se cumule avec ⏳ : texte rouge, bordure ambre de la moyenne vieille.
+ */
+.wm-price-badge[data-single-sale],
+.wm-marketplace-average-value[data-single-sale],
+.wm-trade-value-price[data-single-sale],
+.wm-ranking-price[data-single-sale] {
+  color: #fca5a5;
+}
+
+.wm-price-badge[data-single-sale]:not([data-variant='stale']) {
+  border-color: rgba(252, 165, 165, 0.5);
+}
+
 .wm-price-badge[data-variant='unsold'],
 .wm-price-badge[data-variant='unknown'] {
   color: #d1d5db;

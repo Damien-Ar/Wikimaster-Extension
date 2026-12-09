@@ -85,7 +85,7 @@
       {card.name}
     </h3>
     {#if badge}
-      <div class="wm-price-badge" data-variant={badge.variant} title={badge.title}>{badge.text}</div>
+      <div class="wm-price-badge" data-variant={badge.variant} data-single-sale={badge.singleSale ? '' : undefined} title={badge.title}>{badge.text}</div>
     {/if}
     {#if card.category}
       <p class="min-h-0 leading-snug text-neutral-900/90 overflow-hidden line-clamp-3 text-[9px] shrink-0">{card.category}</p>

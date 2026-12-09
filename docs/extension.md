@@ -113,7 +113,9 @@ Source : `GET /api/marketplace/cards/{card_id}/price-history`, historique hebdom
 - **Invendue** : aucune semaine valide, donc `count = 0` et le reste à `null`.
 - Seule la rareté demandée est enregistrée. Une requête sert toutes les raretés en file pour la même carte.
 - **À jour** si `stats_date` est la semaine complète précédente. Sinon, rechargé seulement si `loaded_at` a plus de 7 jours : les rechargements s'étalent sur la semaine au lieu de tous partir le lundi, et une invendue n'est pas redemandée en boucle.
-- **Moyenne périmée** (⏳) si `stats_date` a plus de 2 semaines.
+- **Moyenne vieille** (⏳) si la semaine retenue est N-3 ou N-4 ; N-1 et N-2 sont normales. Calcul en semaines (lundis UTC) entre `stats_date` et la semaine de la date d'affichage (`isAverageOutdated`, `weeksBeforeCurrent`), indépendant de la règle de rechargement ci-dessus. Infobulle : « Moyenne vieille : la dernière semaine avec des ventes date de 3 ou 4 semaines. »
+- **Une seule vente** : si la moyenne retenue repose sur une seule vente (`count === 1`), le prix est en rouge (`#fca5a5`, le rouge des erreurs) avec l'infobulle « Une seule vente cette semaine-là : prix peu fiable. » Les deux se cumulent : texte rouge suivi de ⏳ (le badge garde alors sa bordure ambre).
+- **Rendu commun** : `badgeView` (`src/lib/prices/display.ts`) expose `stale` et `singleSale` en plus du texte, de l'infobulle et du `variant` (`stale` si vieille). Chaque affichage pose `data-single-sale` (`applySingleSale` pour le DOM) et le CSS de `style.css` met le prix en rouge. Hors badge (« Plus chères », « Mes doublons »), `priceFlags` et `priceDetail` donnent les mêmes indicateurs et la même infobulle. Couverts : badges de `/collection` et `/marketplace`, bloc « Prix moyen » d'une enchère, cartes manquantes et marché des Familles, panneau « Valeurs » des échanges, « Plus chères », « Mes doublons ». Les totaux (famille, échange, valeur des doublons) n'ont pas d'indicateur.
 - Clé : `card_id` + rareté. Pour une famille, la rareté de la carte (`cards.rarity`).
 
 ### File des prix et priorités
@@ -162,13 +164,13 @@ Code : `src/lib/collection/loadAll.ts`, `src/lib/collection/catchUp.ts`, `Collec
 
 ### Badges de prix
 
-Sous le titre de chaque carte de `/collection` : moyenne de la semaine retenue (min, max et nombre de ventes en infobulle), « Invendue », ou ⏳ si la moyenne a plus de deux semaines. Les prix manquants passent en file en p1 et le badge se met à jour à leur arrivée.
+Sous le titre de chaque carte de `/collection` : moyenne de la semaine retenue (min, max et nombre de ventes en infobulle), « Invendue », ⏳ si la moyenne est vieille (semaine N-3 ou N-4), en rouge si elle repose sur une seule vente. Les prix manquants passent en file en p1 et le badge se met à jour à leur arrivée.
 
 Code : `src/lib/prices/lookup.ts`, `src/lib/prices/display.ts`.
 
 ### Plus chères et mise en vente
 
-Fenêtre « Cartes les plus chères » du legacy : cartes possédées triées par prix moyen, filtres favoris, étiquettes et « Sans étiquette », prix et durée communs (1 h par défaut), bouton « Mettre en vente » par carte.
+Fenêtre « Cartes les plus chères » du legacy : cartes possédées triées par prix moyen (moyenne seule, détail min, max, ventes et semaine en infobulle ; ⏳ et rouge comme les badges, sans effet sur le tri), filtres favoris, étiquettes et « Sans étiquette », prix et durée communs (1 h par défaut), bouton « Mettre en vente » par carte.
 
 La vente part de la page (`POST /api/marketplace` `{ card_id, base_amount, duration_minutes }`) :
 
@@ -270,7 +272,7 @@ Sur `/trades`, la valeur des échanges et les mini-cartes de `features/trades.js
 
 - **Source** : `GET /api/trades` lu par la page. Forme déduite du legacy (`mapTrade` de `bridge/core.js`), pas encore observée ici : `{ trades: [{ id, status, initiator_id, recipient_id, initiator_wikibidous, recipient_wikibidous, initiator: { username }, recipient: { username }, items: [{ card_id, offered_by, snapshot_rarity, card: { id, wikipedia_title, rarity, image_url, … } }] }] }`. Une carte appartient au côté dont l'id vaut `offered_by`. Un échange ou une carte inattendus sont ignorés un à un.
 - **Repérage** : un échange affiché est un `.card-frame` qui contient le bouton « Voir le détail de l'échange ». Il est associé à un échange de la réponse par le score du legacy (titres des cartes dans les attributs `title`, noms des joueurs dans le texte).
-- **Valeurs** (n° 15) : bouton « Valeurs » / « Masquer les valeurs » en bas de chaque échange, comme le legacy. Il ouvre un panneau à deux colonnes, une par joueur (nom et nombre de cartes) : prix moyen de chaque carte (clé `card_id` + `snapshot_rarity`, même rendu que les badges : moyenne, « Invendue », ⏳, chargement), WikiBidous ajoutés, total. Le total est la somme des moyennes connues plus les WikiBidous ; une carte invendue ou sans prix n'y entre pas : « Total connu » et la note « N cartes sans prix moyen, non comptées » (comme les familles). Les prix passent en file en p1 à l'ouverture, et le panneau se relit toutes les 5 s tant que des prix sont en attente.
+- **Valeurs** (n° 15) : bouton « Valeurs » / « Masquer les valeurs » en bas de chaque échange, comme le legacy. Il ouvre un panneau à deux colonnes, une par joueur (nom et nombre de cartes) : prix moyen de chaque carte (clé `card_id` + `snapshot_rarity`, même rendu que les badges : moyenne, « Invendue », ⏳, rouge si une seule vente, chargement), WikiBidous ajoutés, total. Le total est la somme des moyennes connues plus les WikiBidous ; une carte invendue ou sans prix n'y entre pas : « Total connu » et la note « N cartes sans prix moyen, non comptées » (comme les familles). Les prix passent en file en p1 à l'ouverture, et le panneau se relit toutes les 5 s tant que des prix sont en attente.
 - **Mini-cartes** (n° 16) : chaque pastille de carte de la liste (`span[title]` coloré par `--color-rarity-…`) est précédée d'une mini-carte (image, rareté, titre complet) et masquée par le CSS. Image tirée de la réponse, à défaut de `cards` (par titre) ; initiales si la carte n'a pas d'image ou la masque (`hide_image`).
 - **Détail d'un échange** : dans la fenêtre « Détail de l'échange », les cartes reçoivent le badge de prix ordinaire (p1), comme le legacy.
 - Tout ce qui est ajouté disparaît quand on quitte /trades.

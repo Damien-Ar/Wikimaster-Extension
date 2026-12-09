@@ -1,5 +1,5 @@
 import type { WikiMasterDB } from '../db/db';
-import type { Rarity, Tag } from '../db/schemas';
+import type { Price, Rarity, Tag } from '../db/schemas';
 import { needsReload } from '../prices/history';
 import { enqueuePrices, PRIORITY } from '../prices/queue';
 
@@ -17,6 +17,8 @@ export type SaleRow = {
   tags: Tag[];
   /** Moyenne de la semaine retenue ; null si invendue. */
   average: number | null;
+  /** Prix enregistré (infobulle, ⏳ et « une seule vente ») ; null si pas encore chargé. */
+  price: Price | null;
   /** Un prix est connu (même « invendue ») : la carte entre dans le classement. */
   priced: boolean;
 };
@@ -67,6 +69,7 @@ export async function buildSaleData(db: WikiMasterDB, now: number = Date.now()):
         .sort((a, b) => Number(a.starred) - Number(b.starred)),
       tags: tagIds.map((id) => tagById.get(id)).filter((t): t is Tag => !!t),
       average: price && price.count > 0 ? price.avg : null,
+      price: price ?? null,
       priced: !!price,
     };
   });

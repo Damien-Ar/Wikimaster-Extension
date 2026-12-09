@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import type { CardPreviewInfo, Request, Response, Trade, TradePrice, TradePricesResponse } from '@/lib/messages';
 import { PAGE_MESSAGE_SOURCE, type TradesReplayRequest } from '@/lib/market/siteListing';
-import { badgeView, formatW } from '@/lib/prices/display';
+import { applySingleSale, badgeView, formatW } from '@/lib/prices/display';
 import { normalizeTitle } from '@/lib/prices/lookup';
 import { sideValue, tradeMatchScore, type TradeSide } from '@/lib/trades/trades';
 
@@ -181,6 +181,7 @@ export function createTradesView() {
       const p = itemPrices[i];
       const view = badgeView({ card_id: item.card_id, price: p?.price ?? null, pending: p ? p.pending : true }, now);
       value.dataset.variant = view.variant;
+      applySingleSale(value, view);
       value.title = view.title;
       if (view.variant === 'loading') {
         value.classList.add('is-loading');

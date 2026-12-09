@@ -3,8 +3,11 @@ import { type Price, type Rarity } from '../db/schemas';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Au-delà, la moyenne est signalée comme trop vieille (date de la semaine retenue). */
-export const AVERAGE_OUTDATED_AFTER_MS = 14 * DAY_MS;
+/**
+ * À partir de cet écart, en semaines, entre la semaine retenue et la semaine courante, la moyenne est
+ * signalée comme vieille : N-3 et N-4 le sont, N-1 et N-2 non.
+ */
+export const AVERAGE_OUTDATED_FROM_WEEKS = 3;
 /**
  * Un prix chargé il y a moins longtemps n'est pas redemandé, même s'il n'est pas de la semaine visée.
  * Étale les rechargements sur la semaine au lieu de tout recharger le lundi.
@@ -88,9 +91,23 @@ function toPrice(card_id: string, rarity: Rarity, week: Week | null, loaded_at: 
   };
 }
 
-/** La moyenne date de plus de deux semaines (début de la semaine retenue). */
+/**
+ * Nombre de semaines (lundis UTC) entre la semaine de `statsDate` et la semaine courante :
+ * 1 pour la semaine complète précédente (N-1), 2 pour N-2, etc.
+ */
+export function weeksBeforeCurrent(statsDate: string, now: number): number {
+  const week = Date.parse(currentWeekStart(Date.parse(statsDate)));
+  return Math.round((Date.parse(currentWeekStart(now)) - week) / (7 * DAY_MS));
+}
+
+/** La semaine retenue est N-3 ou plus ancienne (N-4) : moyenne signalée comme vieille (⏳). */
 export function isAverageOutdated(price: Pick<Price, 'stats_date'>, now: number): boolean {
-  return price.stats_date !== null && now - Date.parse(price.stats_date) > AVERAGE_OUTDATED_AFTER_MS;
+  return price.stats_date !== null && weeksBeforeCurrent(price.stats_date, now) >= AVERAGE_OUTDATED_FROM_WEEKS;
+}
+
+/** La moyenne retenue repose sur une seule vente : prix peu fiable. */
+export function isSingleSale(price: Pick<Price, 'count'>): boolean {
+  return price.count === 1;
 }
 
 /**

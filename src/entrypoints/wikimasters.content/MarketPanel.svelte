@@ -108,7 +108,7 @@
                 {view.families.length > 1 ? 'Familles' : 'Famille'} : {view.families.map((f) => f.name).join(', ')}
               </span>
             {/if}
-            <div class="wm-price-badge" data-variant={badge.variant} title={badge.title}>{badge.text}</div>
+            <div class="wm-price-badge" data-variant={badge.variant} data-single-sale={badge.singleSale ? '' : undefined} title={badge.title}>{badge.text}</div>
           </div>
           <button
             type="button"

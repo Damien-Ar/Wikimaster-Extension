@@ -3,6 +3,7 @@
   import { browser } from 'wxt/browser';
   import { sellRow, type SellButtonState, type SellOptions } from './selling';
   import type { SaleData, SaleRow } from '@/lib/market/sale';
+  import { priceDetail, priceFlags } from '@/lib/prices/display';
   import type { Request, Response } from '@/lib/messages';
 
   let { onClose }: { onClose: () => void } = $props();
@@ -92,6 +93,8 @@
     return () => observer.disconnect();
   });
 
+  /** Date d'ouverture de la fenêtre : référence des indicateurs ⏳ et « une seule vente ». */
+  const now = Date.now();
   const formatW = (n: number) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n)} W`;
 
   async function sell(row: SaleRow, options: SellOptions = {}) {
@@ -194,6 +197,7 @@
       {#each visible.slice(0, shown) as row (row.card_id)}
         {@const rank = rankOf.get(row.card_id)}
         {@const button = buttons[row.card_id]}
+        {@const flags = row.price && row.average !== null ? priceFlags(row.price, now) : null}
         <div class="wm-ranking-row" class:wm-ranking-row-unowned={button?.unowned}>
           <div class="wm-ranking-rank" title={rank === undefined ? 'Carte absente du classement' : undefined}>
             {rank === undefined ? '—' : rank + 1}
@@ -219,8 +223,13 @@
               {/each}
             </div>
           </div>
-          <div class="wm-ranking-price" class:wm-ranking-price-empty={row.average === null}>
-            {row.average === null ? '—' : formatW(row.average)}
+          <div
+            class="wm-ranking-price"
+            class:wm-ranking-price-empty={row.average === null}
+            data-single-sale={flags?.singleSale ? '' : undefined}
+            title={row.price && row.average !== null ? priceDetail(row.price, now) : undefined}
+          >
+            {row.average === null ? '—' : `${formatW(row.average)}${flags?.stale ? ' ⏳' : ''}`}
           </div>
           <button
             type="button"

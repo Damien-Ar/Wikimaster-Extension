@@ -33,7 +33,7 @@ import {
   isTradesSeenMessage,
 } from '@/lib/market/siteListing';
 import { wikipediaUrlFor } from '@/lib/cards/wikipedia';
-import { badgeView } from '@/lib/prices/display';
+import { applySingleSale, badgeView } from '@/lib/prices/display';
 import { normalizeTitle } from '@/lib/prices/lookup';
 import type { ShownCard, ShownCardPrice } from '@/lib/prices/lookup';
 
@@ -190,6 +190,7 @@ function renderAuctionAverage(result: ShownCardPrice) {
   const value = wrap.querySelector<HTMLElement>('[data-role="value"]')!;
   const view = badgeView(result, Date.now());
   value.title = view.title;
+  applySingleSale(value, view);
   if (view.variant === 'loading') {
     value.className = 'wm-marketplace-average-value wm-marketplace-average-loading';
     value.textContent = 'Chargement…';
@@ -211,6 +212,7 @@ function renderBadge(card: Element, result: ShownCardPrice) {
 
   const view = badgeView(result, Date.now(), isMarketplacePage() ? NOT_LOADED_ON_MARKET : undefined);
   badge.dataset.variant = view.variant;
+  applySingleSale(badge, view);
   badge.title = view.title;
   if (badge.textContent !== view.text) badge.textContent = view.text;
 }

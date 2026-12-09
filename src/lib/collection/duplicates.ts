@@ -1,5 +1,5 @@
 import type { WikiMasterDB } from '../db/db';
-import { RARITIES, type Rarity, type Tag } from '../db/schemas';
+import { RARITIES, type Price, type Rarity, type Tag } from '../db/schemas';
 
 /**
  * Doublons (repris de features/duplicates.js du legacy) : cartes (même card_id) possédées en plusieurs
@@ -19,6 +19,8 @@ export type DuplicateRow = {
   copies_detail: { copy_id: string; starred: boolean; shiny: boolean; tags: string[] }[];
   /** Prix moyen unitaire ; null si absent ou invendue. */
   average: number | null;
+  /** Prix enregistré (infobulle, ⏳ et « une seule vente ») ; null si pas encore chargé. */
+  price: Price | null;
   /** Valeur des exemplaires en trop ; null sans prix. */
   extra_value: number | null;
 };
@@ -87,6 +89,7 @@ export async function buildDuplicates(
       shiny_copies: g.shiny,
       copies_detail: [...g.detail].sort((a, b) => rank(a) - rank(b)),
       average,
+      price: price ?? null,
       extra_value: average === null ? null : average * (g.copies - 1),
     };
   });

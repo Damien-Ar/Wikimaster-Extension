@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { humanElapsed } from '@/lib/collection/format';
+  import { priceDetail, priceFlags } from '@/lib/prices/display';
   import { summarizeDuplicates, type DuplicateRow, type DuplicatesData } from '@/lib/collection/duplicates';
   import { refreshDuplicates } from './duplicates.svelte';
   import { sellRow, type SellButtonState, type SellOptions } from './selling';
@@ -41,6 +42,8 @@
   // Le compteur du bouton de la barre suit les ventes faites ici.
   onDestroy(() => void refreshDuplicates().catch(() => {}));
 
+  /** Date d'ouverture de la fenêtre : référence des indicateurs ⏳ et « une seule vente ». */
+  const now = Date.now();
   const formatW = (n: number) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n)} W`;
   const s = (n: number) => (n > 1 ? 's' : '');
   const saleValid = $derived(Number(price) > 0 && Number(duration) > 0);
@@ -232,13 +235,15 @@
               </div>
             </div>
             {#if row.average !== null}
+              {@const flags = row.price ? priceFlags(row.price, now) : null}
               <div
                 class="wm-ranking-price"
-                title={row.extra_copies > 1
-                  ? `Prix moyen unitaire • ${row.extra_copies} en trop ≈ ${formatW(row.extra_value ?? 0)}`
-                  : 'Prix moyen unitaire'}
+                data-single-sale={flags?.singleSale ? '' : undefined}
+                title={(row.extra_copies > 1
+                  ? `Prix moyen unitaire • ${row.extra_copies} en trop ≈ ${formatW(row.extra_value ?? 0)}.`
+                  : 'Prix moyen unitaire.') + (row.price ? ` ${priceDetail(row.price, now)}` : '')}
               >
-                {formatW(row.average)}
+                {formatW(row.average)}{flags?.stale ? ' ⏳' : ''}
               </div>
             {:else}
               <div class="wm-ranking-price wm-ranking-price-empty" title="Prix pas encore chargé ou carte invendue">—</div>

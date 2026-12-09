@@ -46,6 +46,9 @@ describe('données de la vente rapide', () => {
       ['c', null, true],
       ['d', null, false],
     ]);
+    // Le prix enregistré suit la ligne : infobulle, ⏳ et « une seule vente » dans la fenêtre.
+    expect(data.rows.map((r) => r.price?.avg ?? null)).toEqual([500, 100, null, null]);
+    expect(data.rows[3]!.price).toBeNull();
     const alpha = data.rows[1]!;
     expect(alpha).toMatchObject({ count: 2, starred: true, image_url: 'https://img/a.jpg' });
     // Non favori d'abord.
