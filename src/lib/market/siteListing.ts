@@ -1,7 +1,9 @@
 /**
  * Appels du site observés par le script en monde MAIN (mises en vente et annulations, paquets ouverts, étiquettes).
- * Ce module ne dépend de rien : il est inclus dans le script injecté dans la page.
+ * Ce module ne dépend que de api/user (sans dépendance non plus) : il est inclus dans le script injecté dans la page.
  */
+
+import { isUserId } from '../api/user';
 
 /** Marque des messages window.postMessage échangés entre les deux mondes du script de contenu. */
 export const PAGE_MESSAGE_SOURCE = 'wikimaster-extension';
@@ -495,6 +497,60 @@ export function tagCopyRequestInit(
   return {
     url: `${base}?user_card_id=eq.${encodeURIComponent(user_card_id)}&tag_id=eq.${encodeURIComponent(tag_id)}`,
     init: { method: 'DELETE', headers },
+  };
+}
+
+/** Extension → page : ajouter une carte à la liste de souhaits du site, avec la session Supabase du site. */
+export type WishlistAddRequest = {
+  source: typeof PAGE_MESSAGE_SOURCE;
+  type: 'wishlist-add-request';
+  request_id: string;
+  /** Id du joueur lu dans le cookie ; null : la page le tire du jeton Supabase capturé (champ sub). */
+  user_id: string | null;
+  card_id: string;
+};
+/**
+ * Page → extension : statut HTTP de la requête (null : pas envoyée ou erreur réseau), Retry-After brut,
+ * et l'erreur : NO_SUPABASE_SESSION, WISHLIST_NO_USER, ou message réseau / Supabase.
+ */
+export type WishlistAddResult = {
+  source: typeof PAGE_MESSAGE_SOURCE;
+  type: 'wishlist-add-result';
+  request_id: string;
+  status: number | null;
+  retry_after: string | null;
+  error: string | null;
+};
+
+/** Erreur de WishlistAddResult quand aucun id de joueur n'a pu être lu (ni cookie, ni jeton). */
+export const WISHLIST_NO_USER = 'no-user';
+
+export function isWishlistAddRequest(data: unknown): data is WishlistAddRequest {
+  const msg = data as Partial<WishlistAddRequest> | null;
+  return (
+    msg?.source === PAGE_MESSAGE_SOURCE &&
+    msg.type === 'wishlist-add-request' &&
+    typeof msg.request_id === 'string' &&
+    (msg.user_id === null || isUserId(msg.user_id)) &&
+    typeof msg.card_id === 'string' &&
+    !!msg.card_id
+  );
+}
+
+export function isWishlistAddResult(data: unknown): data is WishlistAddResult {
+  const msg = data as Partial<WishlistAddResult> | null;
+  return msg?.source === PAGE_MESSAGE_SOURCE && msg.type === 'wishlist-add-result' && typeof msg.request_id === 'string';
+}
+
+/** Requête PostgREST équivalente à celle du site : POST sur wishlist_items, une carte par requête. */
+export function wishlistAddRequestInit(user_id: string, card_id: string, auth: Record<string, string>): { url: string; init: RequestInit } {
+  return {
+    url: `${SUPABASE_ORIGIN}/rest/v1/wishlist_items`,
+    init: {
+      method: 'POST',
+      headers: { ...auth, accept: 'application/json', prefer: 'return=minimal', 'content-type': 'application/json' },
+      body: JSON.stringify({ user_id, card_id }),
+    },
   };
 }
 

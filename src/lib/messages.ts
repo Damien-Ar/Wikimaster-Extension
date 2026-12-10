@@ -4,6 +4,9 @@ export type { FamilyDetail, FamilySummary } from './families/families';
 export type { PullStats } from './collection/pullStats';
 import type { CatalogQuery, searchCatalog } from './cards/catalog';
 export type CatalogSearchResponse = Awaited<ReturnType<typeof searchCatalog>>;
+export type { WishlistPageOutcome } from './cards/catalog';
+export type { WishlistFamilies, WishlistIntoFamilyResult } from './families/wishlist';
+import type { WishlistFamilyTarget } from './families/wishlist';
 import type { searchMarket } from './families/market';
 export type MarketSearchResponse = Awaited<ReturnType<typeof searchMarket>>;
 import type { recordListing, recordSiteListing } from './market/sale';
@@ -95,6 +98,18 @@ export type Request =
   | { type: 'families:card-rows'; rows: unknown[] }
   /** Une page du catalogue du site (/api/cards), enregistrée dans cards. Réponse : Response<CatalogSearchResponse>. */
   | { type: 'cards:search-catalog'; search: CatalogQuery; family_id: string | null }
+  /**
+   * Une page de la liste de souhaits du site (/api/cards?sort=rarity&wishlist=1), cartes enregistrées dans cards.
+   * Limite du site et session absente sont rendues dans la réponse. Réponse : Response<WishlistPageOutcome>.
+   */
+  | { type: 'cards:wishlist-page'; page: number }
+  /** Familles (nom, cartes) et rareté connue de leurs cartes, pour l'envoi vers la liste de souhaits. Réponse : Response<WishlistFamilies>. */
+  | { type: 'families:wishlist-families' }
+  /**
+   * Cartes de la liste de souhaits (card_ids lus à l'étape 1) qui ne sont dans aucune famille, recalculées au clic,
+   * ajoutées à une famille existante ou à une nouvelle famille. Réponse : Response<WishlistIntoFamilyResult>.
+   */
+  | { type: 'families:load-wishlist'; card_ids: string[]; target: WishlistFamilyTarget }
   /** Une page du marché pour une requête texte (cartes manquantes des familles). Réponse : Response<MarketSearchResponse>. */
   | { type: 'families:market-search'; query: string; page: number }
   /** Réponse de /api/trades lue sur le site : cartes enregistrées dans cards. Réponse : Response<Trade[]>. */

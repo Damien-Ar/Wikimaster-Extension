@@ -17,7 +17,6 @@ export const BALANCE_PATH = '/api/wikibidous';
 export const REFRESH_VISIBLE_MS = 10_000;
 export const REFRESH_HIDDEN_MS = 30_000;
 
-const USER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Montant du site : nombre, ou chaîne numérique ; tout le reste vaut null. */
 const amount = z
@@ -121,45 +120,8 @@ export function bidPriceRequests(bids: readonly Pick<MyBid, 'card_id' | 'rarity'
 
 export const priceKey = (card_id: string, rarity: Rarity) => `${card_id}|${rarity}`;
 
-/**
- * Id du joueur lu dans le cookie de session Supabase (`sb-<projet>-auth-token`, éventuellement découpé en
- * `.0`, `.1`…). Seul user.id est lu : les jetons du cookie ne sont jamais renvoyés ni gardés.
- */
-export function parseUserIdFromCookies(cookieString: string | null | undefined): string | null {
-  const chunks = new Map<number, string>();
-  for (const part of String(cookieString || '').split(';')) {
-    const entry = part.trim();
-    const separator = entry.indexOf('=');
-    if (separator < 0) continue;
-    const match = entry.slice(0, separator).match(/^sb-[a-z0-9]+-auth-token(?:\.(\d+))?$/i);
-    if (!match) continue;
-    chunks.set(match[1] === undefined ? 0 : Number(match[1]), entry.slice(separator + 1));
-  }
-  if (!chunks.size) return null;
-
-  let raw = [...chunks.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([, value]) => value)
-    .join('');
-  try {
-    raw = decodeURIComponent(raw);
-  } catch {
-    // Valeur déjà décodée.
-  }
-
-  try {
-    let json = raw;
-    if (raw.startsWith('base64-')) {
-      const base64 = raw.slice(7).replace(/-/g, '+').replace(/_/g, '/');
-      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-      json = new TextDecoder().decode(bytes);
-    }
-    const id = (JSON.parse(json) as { user?: { id?: unknown } } | null)?.user?.id;
-    return typeof id === 'string' && USER_ID_PATTERN.test(id) ? id : null;
-  } catch {
-    return null;
-  }
-}
+/** Id du joueur : déplacé dans api/user (aussi utilisé par la liste de souhaits des familles). */
+export { parseUserIdFromCookies } from '../api/user';
 
 export type BidStatus = 'leading' | 'outbid' | 'unknown';
 

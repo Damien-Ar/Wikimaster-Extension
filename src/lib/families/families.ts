@@ -99,6 +99,12 @@ async function ownership(db: WikiMasterDB, cardIds: readonly string[]) {
   return { copies };
 }
 
+/** Cartes possédées parmi celles-ci (au moins un exemplaire dans copies), même règle que le statut des familles. */
+export async function ownedCardIds(db: WikiMasterDB, cardIds: readonly string[]): Promise<string[]> {
+  const own = await ownership(db, cardIds);
+  return [...own.copies.keys()].filter((id) => statusOf(id, own) === 'owned');
+}
+
 function statusOf(cardId: string, own: Awaited<ReturnType<typeof ownership>>): FamilyCardStatus {
   return own.copies.get(cardId)?.copies ? 'owned' : 'missing';
 }

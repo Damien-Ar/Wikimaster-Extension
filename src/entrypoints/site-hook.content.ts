@@ -12,6 +12,10 @@ import {
   isTagCopyRequest,
   tagCopyRequestInit,
   type TagCopyResult,
+  isWishlistAddRequest,
+  wishlistAddRequestInit,
+  type WishlistAddResult,
+  WISHLIST_NO_USER,
   supabaseAuthHeaders,
   SUPABASE_ORIGIN,
   type CardFetchedMessage,
@@ -34,6 +38,7 @@ import {
   cancelledListingId,
   type ListingCancelledMessage,
 } from '@/lib/market/siteListing';
+import { userIdFromAuthorization } from '@/lib/api/user';
 
 /**
  * Monde MAIN : observe certains appels du site (fetch et XHR), comme bridge/intercept.js du legacy,
@@ -47,7 +52,8 @@ import {
  * - Supabase GET /rest/v1/cards?select=summary&id=eq.… : carte inspectée dans la collection ;
  * - GET /api/trades : échanges affichés sur /trades (cartes enregistrées, prix et mini-cartes).
  * Il lit aussi, à la demande du script de contenu, des cartes sur Supabase avec la session du site
- * (carte inspectée inconnue, cartes d'un fichier de familles importé).
+ * (carte inspectée inconnue, cartes d'un fichier de familles importé), pose des étiquettes et ajoute des cartes
+ * à la liste de souhaits (familles → liste de souhaits).
  * Les ventes faites par le bouton de l'extension partent du monde isolé et ne passent pas ici.
  */
 export default defineContentScript({
@@ -173,6 +179,29 @@ export default defineContentScript({
           answer(false, body?.message ?? `Supabase : HTTP ${res.status}`);
         })
         .catch((err: unknown) => answer(false, err instanceof Error ? err.message : String(err)));
+    });
+
+    // Carte ajoutée à la liste de souhaits depuis la fenêtre des familles, avec la session Supabase du site.
+    // Une requête par message ; le rythme, les pauses et l'arrêt sont tenus par le script de contenu.
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || event.origin !== origin || !isWishlistAddRequest(event.data)) return;
+      const { request_id, card_id } = event.data;
+      const answer = (status: number | null, retry_after: string | null, error: string | null) => {
+        const message: WishlistAddResult = { source: PAGE_MESSAGE_SOURCE, type: 'wishlist-add-result', request_id, status, retry_after, error };
+        window.postMessage(message, origin);
+      };
+      if (!supabaseHeaders) return answer(null, null, NO_SUPABASE_SESSION);
+      // Secours : id du joueur tiré du jeton (champ sub) ; le jeton lui-même ne quitte pas la page.
+      const user_id = event.data.user_id ?? userIdFromAuthorization(supabaseHeaders.authorization);
+      if (!user_id) return answer(null, null, WISHLIST_NO_USER);
+      const { url, init } = wishlistAddRequestInit(user_id, card_id, supabaseHeaders);
+      originalFetch(url, init)
+        .then(async (res) => {
+          if (res.ok) return answer(res.status, null, null);
+          const body = (await res.json().catch(() => null)) as { message?: string } | null;
+          answer(res.status, res.headers.get('retry-after'), body?.message ?? `Supabase : HTTP ${res.status}`);
+        })
+        .catch((err: unknown) => answer(null, null, err instanceof Error ? err.message : String(err)));
     });
 
     window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {

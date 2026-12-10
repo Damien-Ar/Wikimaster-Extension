@@ -10,7 +10,7 @@ import { recordAuctions } from '@/lib/market/auctions';
 import { cardPreviews, recordTrades, tradePrices } from '@/lib/trades/trades';
 import { knownWikipediaUrls } from '@/lib/cards/wikipedia';
 import { cardFromSupabaseRow } from '@/lib/cards/supabaseCard';
-import { searchCatalog } from '@/lib/cards/catalog';
+import { readWishlistPage, searchCatalog } from '@/lib/cards/catalog';
 import { searchMarket } from '@/lib/families/market';
 import {
   addCardsToFamily,
@@ -25,6 +25,7 @@ import {
   setFamilyCover,
 } from '@/lib/families/families';
 import { applyImport, exportFromDb, parseFamilyFile, previewImport, saveCardRows, unknownFamilyCards } from '@/lib/families/transfer';
+import { loadWishlistIntoFamily, wishlistFamilies } from '@/lib/families/wishlist';
 import type { CollectionLoadOptions } from '@/lib/collection/loadAll';
 import type { Rarity } from '@/lib/db/schemas';
 import type { CollectionJob, CollectionStatus, Request } from '@/lib/messages';
@@ -311,6 +312,12 @@ export default defineBackground(() => {
         return reply(searchMarket(db, message.query, message.page), sendResponse, 'recherche sur le marché impossible');
       case 'cards:search-catalog':
         return reply(searchCatalog(db, message.search, { familyId: message.family_id }), sendResponse, 'recherche de cartes impossible');
+      case 'cards:wishlist-page':
+        return reply(readWishlistPage(db, message.page), sendResponse, 'lecture de la liste de souhaits impossible');
+      case 'families:wishlist-families':
+        return reply(wishlistFamilies(db), sendResponse, 'familles indisponibles');
+      case 'families:load-wishlist':
+        return reply(loadWishlistIntoFamily(db, message.card_ids, message.target), sendResponse, 'chargement de la liste de souhaits impossible');
       case 'prices:status':
         worker.status().then(sendResponse);
         return true;

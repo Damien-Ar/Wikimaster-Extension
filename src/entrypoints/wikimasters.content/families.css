@@ -1992,3 +1992,127 @@ html.wm-families-route main > :not(#wm-families-page) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Synchronisation avec la liste de souhaits (étape 1 : lecture) */
+
+.wm-family-wishlist-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+
+.wm-family-wishlist-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.wm-family-modal .wm-family-wishlist-option {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  font-weight: 600;
+  gap: 7px;
+  margin-top: 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wm-family-modal .wm-family-wishlist-option input {
+  width: auto;
+  height: auto;
+  margin: 0;
+  accent-color: var(--wm-family-accent);
+}
+
+.wm-family-wishlist-modal {
+  overflow-y: auto;
+}
+
+.wm-family-modal.wm-family-wishlist-modal {
+  width: min(860px, 100%);
+}
+
+/* Deux colonnes : export (familles → liste) à gauche, import (liste → famille) à droite. */
+.wm-family-wishlist-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 20px;
+  margin-top: 10px;
+}
+
+.wm-family-wishlist-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wm-family-wishlist-section + .wm-family-wishlist-section {
+  padding-left: 20px;
+  border-left: 1px solid var(--color-border);
+}
+
+.wm-family-wishlist-section .wm-family-transfer-tools {
+  margin-bottom: 0;
+}
+
+@media (max-width: 720px) {
+  .wm-family-wishlist-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .wm-family-wishlist-section + .wm-family-wishlist-section {
+    margin-top: 14px;
+    padding-top: 12px;
+    padding-left: 0;
+    border-top: 1px solid var(--color-border);
+    border-left: 0;
+  }
+}
+
+.wm-family-wishlist-section h3 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 13px;
+}
+
+.wm-family-wishlist-section .wm-family-modal-status {
+  min-height: 0;
+  margin-top: 0;
+}
+
+.wm-family-wishlist-section > button {
+  align-self: flex-start;
+}
+
+.wm-family-wishlist-target {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.wm-family-modal .wm-family-wishlist-target .wm-family-wishlist-option {
+  margin-top: 0;
+}
+
+.wm-family-modal .wm-family-wishlist-target input[type='text'],
+.wm-family-wishlist-target select {
+  height: 34px;
+}
+
+.wm-family-wishlist-target select {
+  padding: 0 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  outline: 0;
+  background: color-mix(in srgb, var(--color-surface) 90%, black 10%);
+  color: var(--color-foreground);
+  font: inherit;
+  font-size: 11px;
+}

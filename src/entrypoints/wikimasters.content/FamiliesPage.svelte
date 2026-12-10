@@ -7,6 +7,7 @@
   import FamilyNameModal from './FamilyNameModal.svelte';
   import FamilyTransferModal from './FamilyTransferModal.svelte';
   import MarketPanel from './MarketPanel.svelte';
+  import WishlistSyncModal from './WishlistSyncModal.svelte';
   import { market, searchAllMissing } from './familyMarket.svelte';
   import { errorText, goToFamilies, REFRESH_EVENT, ROUTE_EVENT, routeFamilyId, send } from './familiesRoute';
 
@@ -29,7 +30,7 @@
   let missingAll = $state<MissingCardView[] | null>(null);
   let filter = $state<Filter>('all');
   let shown = $state(CARD_BATCH);
-  let modal = $state<null | 'create' | 'rename' | 'delete' | 'add' | 'transfer'>(null);
+  let modal = $state<null | 'create' | 'rename' | 'delete' | 'add' | 'transfer' | 'wishlist'>(null);
   let actionError = $state<string | null>(null);
 
   let loadId = 0;
@@ -198,6 +199,14 @@
                 onclick={() => (modal = 'transfer')}
               >
                 Exporter / importer
+              </button>
+              <button
+                type="button"
+                class="wm-family-secondary"
+                title="Échanger des cartes entre tes familles et ta liste de souhaits du site"
+                onclick={() => (modal = 'wishlist')}
+              >
+                Liste de souhaits
               </button>
               <button type="button" class="wm-family-primary" onclick={() => (modal = 'create')}>Créer une famille</button>
             {/if}
@@ -444,6 +453,8 @@
   </div>
 {:else if modal === 'transfer' && familyId === null}
   <FamilyTransferModal families={families ?? []} onChanged={() => void load()} onClose={() => (modal = null)} />
+{:else if modal === 'wishlist' && familyId === null}
+  <WishlistSyncModal onChanged={() => void load()} onClose={() => (modal = null)} />
 {:else if modal === 'add' && familyId}
   <AddCardsModal familyId={familyId} onChanged={() => void load()} onClose={() => (modal = null)} />
 {/if}

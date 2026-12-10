@@ -136,6 +136,18 @@ une enchère n’est rattachée qu’à la carte de même `card_id`, quelle que 
 Les annonces (prix actuel, vendeur, fin, rareté, brillante) restent en mémoire de l’onglet ; les cartes lues rejoignent `cards`.
 Sur l’accueil, « Rechercher toutes les manquantes » fait la même recherche groupée pour les manquantes de toutes les familles
 (une fois chaque carte, avec ses familles) ; les résultats sont partagés par carte avec les panneaux des familles.
+Liste de souhaits (étape 1 d’une synchronisation avec les familles) : le bouton « Liste de souhaits » de l’accueil ouvre une
+fenêtre qui lit toute la liste du site (`GET /api/cards?page=…&sort=rarity&wishlist=1`, tant que `searchHasMore`, 1 à 2 s
+entre deux pages, pause sur limite du site), enregistre les cartes dans `cards` et affiche le nombre de cartes et leur répartition
+par rareté. Étape 2 : la même fenêtre liste les familles (cases à cocher, aucune au départ) et « Synchroniser » ajoute à la
+liste du site les cartes des familles cochées qui n’y sont pas (sans les cartes déjà possédées, sauf si « Inclure les cartes
+déjà possédées » est cochée) : `POST` Supabase `/rest/v1/wishlist_items` `{user_id, card_id}`, une carte par requête, partie de
+la page avec la session du site, 0,5 à 1 s d’écart, pause sur 429, arrêt sur 401 / 403 ou à la fermeture de la fenêtre.
+L’id du joueur vient du cookie de session (à défaut, du `sub` du jeton Supabase). Rien n’est retiré de la liste, rien n’est
+écrit en base par cet envoi. Étape 3 (colonne de droite, l’envoi étant à gauche) : « Charger dans la famille » met les cartes de la liste qui ne
+sont dans aucune famille dans une famille existante (liste déroulante, nom et image intacts) ou dans une nouvelle famille
+(« Liste de souhaits » par défaut), via le service worker (`families:load-wishlist`, calcul refait au clic), sans requête au site.
+Code : `src/lib/families/wishlist.ts`, `src/lib/api/user.ts`, `WishlistSyncModal.svelte`, `wishlistAdd.ts`.
 Logique dans `src/lib/families/families.ts` et `src/lib/families/market.ts`.
 
 ### Export / import des familles
