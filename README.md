@@ -91,7 +91,9 @@ liste `bidding`), actives d’abord par fin la plus proche, terminées en bas. P
 En-tête : solde de WikiBidous (`GET /api/wikibidous`). « Miser N » mise le minimum en un clic, sans confirmation (`POST /api/marketplace/{id}/bid` `{ amount }`,
 prix actuel + 10 % arrondi au supérieur) ; désactivé si l’enchère est terminée, si tu es en tête, pendant la mise ou si le solde est insuffisant.
 La liste se relit toutes les 10 s (30 s onglet caché) **seulement pendant que la fenêtre est ouverte**, pause de 2 min au moins sur limite du site,
-arrêt quand plus aucune enchère n’est active (bouton « Actualiser »). Pas de son, pas de page dédiée ; rien n’est gardé en base pour les enchères.
+arrêt quand plus aucune mise ni vente n’est active (bouton « Actualiser »).
+Colonne de droite « Mes ventes en cours » : tes cartes aux enchères (tableau `selling` de la même réponse, forme supposée à confirmer),
+avec rareté, prix actuel ou de départ (« aucune mise »), nombre de mises et meneur si le site les donne, compte à rebours, badge de prix moyen ; sans bouton. Pas de son, pas de page dédiée ; rien n’est gardé en base pour les enchères.
 Logique dans `src/lib/market/myBids.ts`.
 
 ## Prix sur le marché

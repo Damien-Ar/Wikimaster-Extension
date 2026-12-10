@@ -1,8 +1,69 @@
 /* Fenêtre « Mes enchères » : lignes reprises de my-bids.css de l'ancienne extension (page dédiée devenue fenêtre).
    Les couleurs du site (--color-border, --color-accent) sont remplacées par celles des fenêtres (--wm-*). */
 
+/* Deux colonnes : mes mises à gauche, mes ventes en cours à droite. */
 .wm-bids-modal {
-  width: min(820px, calc(100vw - 32px));
+  width: min(1320px, calc(100vw - 32px));
+}
+
+.wm-bids-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Chaque colonne défile seule ; la largeur de la colonne (et non celle de l'écran) règle la ligne compacte. */
+.wm-bids-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  container: wm-bids-column / inline-size;
+}
+
+.wm-bids-column + .wm-bids-column {
+  border-left: 1px solid var(--wm-border);
+}
+
+.wm-bids-column-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 22px 4px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.wm-bids-count {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--wm-raised, rgba(255, 255, 255, 0.08));
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.wm-bids-column > .wm-bids-list {
+  flex: 1 1 auto;
+}
+
+/* Une seule colonne sur écran étroit : les deux listes se suivent et la fenêtre défile d'un bloc. */
+@media (max-width: 760px) {
+  .wm-bids-columns {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+  }
+
+  .wm-bids-column > .wm-bids-list {
+    overflow: visible;
+  }
+
+  .wm-bids-column + .wm-bids-column {
+    border-left: 0;
+    border-top: 1px solid var(--wm-border);
+  }
 }
 
 .wm-bids-sub.is-error {
@@ -44,6 +105,11 @@
   border: 1px solid var(--wm-border);
   border-radius: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+/* Ligne de vente : pas de bouton. */
+.wm-bids-row.wm-sales-row {
+  grid-template-columns: 44px minmax(0, 1fr) auto 76px;
 }
 
 .wm-bids-row .wm-ranking-thumb {
@@ -128,6 +194,20 @@
   white-space: nowrap;
 }
 
+/* Vente sans mise : prix de départ, avec la mention dessous. */
+.wm-sales-nobid {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 400;
+  opacity: 0.65;
+}
+
+.wm-sales-detail {
+  font-size: 0.75rem;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
 .wm-bids-countdown {
   text-align: right;
   white-space: nowrap;
@@ -162,9 +242,13 @@
   opacity: 0.6;
 }
 
-@media (max-width: 640px) {
+@container wm-bids-column (max-width: 560px) {
   .wm-bids-row {
     grid-template-columns: 44px minmax(0, 1fr) 104px;
+  }
+
+  .wm-bids-row.wm-sales-row {
+    grid-template-columns: 44px minmax(0, 1fr);
   }
 
   .wm-bids-price,

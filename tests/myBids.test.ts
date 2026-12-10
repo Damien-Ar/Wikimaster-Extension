@@ -9,9 +9,11 @@ import {
   bidStatus,
   currentPrice,
   extractBids,
+  extractSales,
   fetchMyBids,
   formatRemaining,
   hasActiveBids,
+  hasNoBid,
   MY_BIDS_PATH,
   nextBidAmount,
   nextRefreshDelay,
@@ -23,6 +25,7 @@ import {
   REFRESH_HIDDEN_MS,
   REFRESH_VISIBLE_MS,
   remainingMs,
+  sellingKeys,
   sortBids,
   type MyBid,
 } from '../src/lib/market/myBids';
@@ -295,6 +298,88 @@ describe('bouton de mise', () => {
   });
 });
 
+describe('mes ventes en cours (`selling`, forme supposée identique à `bidding`)', () => {
+  const at = (minutes: number) => new Date(NOW + minutes * 60 * 1000).toISOString();
+
+  it('lit les champs comme les mises, plus le nombre de mises et le meneur s’ils existent', () => {
+    const sales = extractSales(
+      { bidding: [], selling: [raw({ id: 's1', bid_count: 3, current_bidder: { username: 'bob', display_name: 'Bob' } })] },
+      NOW,
+    );
+    expect(sales).toEqual([
+      {
+        id: 's1',
+        status: 'active',
+        card_id: CARD,
+        name: 'Tour Eiffel',
+        rarity: 'SR',
+        image_url: 'https://img.test/eiffel.png',
+        current_bid: 10,
+        effective_bid: 10,
+        listing_base_amount: null,
+        base_amount: 5,
+        end_at: at(5),
+        bid_count: 3,
+        leader: 'bob',
+      },
+    ]);
+  });
+
+  it('tolérance : entrée sans id ignorée seule, champs absents ou mal typés → null', () => {
+    const sales = extractSales(
+      {
+        selling: [
+          { status: 'active', card_id: CARD },
+          'n’importe quoi',
+          { id: 's2', bids_count: 0, current_bidder: { display_name: 'Alice' }, card: 42 },
+          { id: 's3', bid_count: '2', current_bidder: 'bob', snapshot_rarity: 'XX', current_bid: 'abc' },
+        ],
+      },
+      NOW,
+    );
+    expect(sales.map((s) => s.id)).toEqual(['s2', 's3']);
+    expect(sales[0]).toMatchObject({ card_id: null, name: 'Carte', rarity: null, image_url: null, current_bid: null, end_at: null, bid_count: 0, leader: 'Alice' });
+    expect(sales[1]).toMatchObject({ rarity: null, current_bid: null, bid_count: null, leader: null });
+    expect(extractSales(null, NOW)).toEqual([]);
+    expect(extractSales({ selling: 'x' }, NOW)).toEqual([]);
+    expect(extractSales({ bidding: [raw()] }, NOW)).toEqual([]);
+  });
+
+  it('garde les ventes au statut absent ou active ; tri par fin la plus proche', () => {
+    const sales = extractSales(
+      {
+        selling: [
+          raw({ id: 'loin', end_at: at(60) }),
+          raw({ id: 'vendue', status: 'sold', end_at: at(1) }),
+          raw({ id: 'proche', status: undefined, end_at: at(2) }),
+          raw({ id: 'annulee', status: 'cancelled', end_at: at(3) }),
+          raw({ id: 'milieu', end_at: at(10) }),
+        ],
+      },
+      NOW,
+    );
+    expect(sales.map((s) => s.id)).toEqual(['proche', 'milieu', 'loin']);
+  });
+
+  it('aucune mise : current_bid absent (prix de départ affiché)', () => {
+    const [sale] = extractSales({ selling: [raw({ current_bid: null, effective_bid: null, base_amount: 500 })] }, NOW);
+    expect(hasNoBid(sale!)).toBe(true);
+    expect(currentPrice(sale)).toBe(500);
+    expect(hasNoBid({ current_bid: 10 })).toBe(false);
+  });
+
+  it('clés de la première vente, sans valeurs (journal de débogage)', () => {
+    expect(sellingKeys({ selling: [{ id: 's1', card_id: CARD, end_at: 'x' }, { other: 1 }] })).toEqual(['card_id', 'end_at', 'id']);
+    expect(sellingKeys({ selling: [] })).toBeNull();
+    expect(sellingKeys({})).toBeNull();
+    expect(sellingKeys({ selling: ['x'] })).toBeNull();
+  });
+
+  it('les cartes des ventes rejoignent aussi `cards`', () => {
+    expect(bidsAsMarketResponse({ bidding: [raw()], selling: [raw({ id: 's1' })] }).auctions).toHaveLength(2);
+  });
+});
+
 describe('rythme des relectures (fenêtre ouverte)', () => {
   const active = [auction()];
   const state = { now: NOW, hidden: false, lastReadAt: NOW, pausedUntil: null, stopped: false, loaded: true, bids: active };
@@ -313,8 +398,17 @@ describe('rythme des relectures (fenêtre ouverte)', () => {
     expect(nextRefreshDelay({ ...state, bids: [] })).toBeNull();
     expect(nextRefreshDelay({ ...state, bids: [auction({ end_at: new Date(NOW - 1000).toISOString() })] })).toBeNull();
     expect(hasActiveBids([auction({ end_at: 'n/a' })], NOW)).toBe(false);
+    // Ventes terminées seulement : arrêt aussi.
+    expect(nextRefreshDelay({ ...state, bids: [], sales: [auction({ end_at: new Date(NOW - 1000).toISOString() })] })).toBeNull();
     // Aucune liste encore lue (erreur au premier essai) : on réessaie au rythme normal.
     expect(nextRefreshDelay({ ...state, loaded: false, bids: [] })).toBe(REFRESH_VISIBLE_MS);
+  });
+
+  it('une vente active suffit à continuer, même sans mise active', () => {
+    const ended = [auction({ end_at: new Date(NOW - 1000).toISOString() })];
+    expect(nextRefreshDelay({ ...state, bids: [], sales: [auction()] })).toBe(REFRESH_VISIBLE_MS);
+    expect(nextRefreshDelay({ ...state, bids: ended, sales: [auction()], hidden: true })).toBe(REFRESH_HIDDEN_MS);
+    expect(nextRefreshDelay({ ...state, bids: [], sales: [auction()], stopped: true })).toBeNull();
   });
 
   it('pause sur limite du site : Retry-After, au moins 2 min ; arrêt si la session a expiré', () => {
@@ -332,13 +426,15 @@ describe('rythme des relectures (fenêtre ouverte)', () => {
 describe('requêtes', () => {
   it('lit la liste à l’URL du legacy', async () => {
     const urls: string[] = [];
-    const { bids } = await fetchMyBids(async (url) => {
+    const { bids, sales } = await fetchMyBids(async (url) => {
       urls.push(url);
-      return jsonResponse(200, { selling: [], bidding: [raw()], won: [] });
-    });
+      return jsonResponse(200, { selling: [raw({ id: 's1' })], bidding: [raw()], won: [] });
+    }, NOW);
+    // Mises et ventes dans la même réponse : une seule requête.
     expect(urls).toEqual([`https://www.wiki-masters.com${MY_BIDS_PATH}`]);
     expect(MY_BIDS_PATH).toBe('/api/marketplace?page=1&limit=1&mine=1');
     expect(bids).toHaveLength(1);
+    expect(sales.map((s) => s.id)).toEqual(['s1']);
   });
 
   it('limite du site et session absente', async () => {

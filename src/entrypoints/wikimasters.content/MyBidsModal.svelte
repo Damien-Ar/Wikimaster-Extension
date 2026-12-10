@@ -8,11 +8,13 @@
     bidStatus,
     currentPrice,
     formatRemaining,
+    hasNoBid,
     priceKey,
     remainingMs,
     sortBids,
     type BidBlocker,
     type MyBid,
+    type MySale,
   } from '@/lib/market/myBids';
   import { MyBidsState } from './myBids.svelte';
 
@@ -35,6 +37,9 @@
 
   const sorted = $derived(sortBids(store.bids, store.now));
   const active = $derived(sorted.filter((b) => remainingMs(b, store.now) > 0).length);
+  // Mes ventes en cours : déjà filtrées (statut actif) ; retri à chaque seconde, comme les mises.
+  const sales = $derived(sortBids(store.sales, store.now));
+  const activeSales = $derived(sales.filter((s) => remainingMs(s, store.now) > 0).length);
 
   const subtitle = $derived.by(() => {
     if (store.isPaused) {
@@ -42,7 +47,7 @@
     }
     if (store.error) return store.error;
     if (!store.loaded) return 'Chargement…';
-    const parts = [`${active} en cours`, `actualisé à ${clock(store.updatedAt)}`];
+    const parts = [`${active} mise${active > 1 ? 's' : ''} en cours`, `${activeSales} vente${activeSales > 1 ? 's' : ''} en cours`, `actualisé à ${clock(store.updatedAt)}`];
     if (store.autoStopped) parts.push('actualisation automatique arrêtée');
     return parts.join(' • ');
   });
@@ -54,6 +59,17 @@
     balance: 'Solde insuffisant',
   };
 
+  /** Badge de prix moyen (clé card_id + rareté de l'exemplaire vendu), même calcul pour mises et ventes. */
+  function averageBadge(row: Pick<MyBid, 'card_id' | 'rarity'>) {
+    if (!row.card_id) return null;
+    const price = row.rarity ? store.prices[priceKey(row.card_id, row.rarity)] : undefined;
+    return badgeView({ card_id: row.card_id, price: price?.price ?? null, pending: price?.pending ?? true }, store.now);
+  }
+
+  function saleView(sale: MySale) {
+    return { remaining: remainingMs(sale, store.now), noBid: hasNoBid(sale), badge: averageBadge(sale) };
+  }
+
   function rowView(bid: MyBid) {
     const remaining = remainingMs(bid, store.now);
     const amount = bidAmountFor(bid, store.minHints[bid.id]);
@@ -64,11 +80,7 @@
       balance: store.balance,
       amount,
     });
-    const price = bid.card_id && bid.rarity ? store.prices[priceKey(bid.card_id, bid.rarity)] : undefined;
-    const badge = bid.card_id
-      ? badgeView({ card_id: bid.card_id, price: price?.price ?? null, pending: price?.pending ?? true }, store.now)
-      : null;
-    return { remaining, amount, blocker, status: bidStatus(bid, store.userId), badge };
+    return { remaining, amount, blocker, status: bidStatus(bid, store.userId), badge: averageBadge(bid) };
   }
 </script>
 
@@ -97,57 +109,110 @@
       </div>
     </div>
 
-    <ul class="wm-ranking-list wm-bids-list">
-      {#each sorted as bid (bid.id)}
-        {@const view = rowView(bid)}
-        <li class="wm-bids-row" class:is-ended={view.remaining <= 0} class:is-urgent={view.remaining > 0 && view.remaining <= 60_000}>
-          <div class="wm-ranking-thumb">
-            {#if bid.image_url}<img src={bid.image_url} alt="" loading="lazy" />{/if}
-          </div>
-          <div class="wm-bids-info">
-            <a class="wm-bids-card" href={`/marketplace/${encodeURIComponent(bid.id)}`} title={bid.name}>{bid.name}</a>
-            <div class="wm-bids-meta">
-              {#if bid.rarity}<RarityPill rarity={bid.rarity} />{/if}
-              {#if bid.owned === true}
-                <span class="wm-bids-badge is-owned" title="Tu possèdes déjà cette carte">Possédée</span>
+    <div class="wm-bids-columns">
+      <section class="wm-bids-column" aria-label="Mes mises">
+        <h3 class="wm-bids-column-title">Mes mises <span class="wm-bids-count">{sorted.length}</span></h3>
+        <ul class="wm-ranking-list wm-bids-list">
+          {#each sorted as bid (bid.id)}
+            {@const view = rowView(bid)}
+            <li class="wm-bids-row" class:is-ended={view.remaining <= 0} class:is-urgent={view.remaining > 0 && view.remaining <= 60_000}>
+              <div class="wm-ranking-thumb">
+                {#if bid.image_url}<img src={bid.image_url} alt="" loading="lazy" />{/if}
+              </div>
+              <div class="wm-bids-info">
+                <a class="wm-bids-card" href={`/marketplace/${encodeURIComponent(bid.id)}`} title={bid.name}>{bid.name}</a>
+                <div class="wm-bids-meta">
+                  {#if bid.rarity}<RarityPill rarity={bid.rarity} />{/if}
+                  {#if bid.owned === true}
+                    <span class="wm-bids-badge is-owned" title="Tu possèdes déjà cette carte">Possédée</span>
+                  {/if}
+                  {#if view.status === 'leading'}
+                    <span class="wm-bids-badge is-leading">En tête</span>
+                  {:else if view.status === 'outbid'}
+                    <span class="wm-bids-badge is-outbid">Dépassée</span>
+                  {/if}
+                  {#if view.badge}
+                    <span
+                      class="wm-price-badge wm-bids-average"
+                      data-variant={view.badge.variant}
+                      data-single-sale={view.badge.singleSale ? '' : undefined}
+                      title={view.badge.title}>{view.badge.text}</span
+                    >
+                  {/if}
+                </div>
+              </div>
+              <span class="wm-bids-price" title="Prix actuel">{formatW(currentPrice(bid))}</span>
+              <span class="wm-bids-countdown" title={bid.end_at ? `Fin : ${new Date(bid.end_at).toLocaleString('fr-FR')}` : undefined}>
+                {formatRemaining(view.remaining)}
+              </span>
+              <button
+                type="button"
+                class="wm-tool-button wm-bids-bid"
+                disabled={view.blocker !== null}
+                title={view.blocker ? blockerTitle[view.blocker] : `Miser ${formatW(view.amount)}`}
+                aria-label={`Miser ${formatW(view.amount)} sur ${bid.name}`}
+                onclick={() => store.bid(bid.id)}
+              >
+                {store.pending[bid.id] ? '…' : `Miser ${number.format(view.amount)}`}
+              </button>
+              {#if store.rowErrors[bid.id]}
+                <div class="wm-bids-row-error" role="alert">{store.rowErrors[bid.id]}</div>
               {/if}
-              {#if view.status === 'leading'}
-                <span class="wm-bids-badge is-leading">En tête</span>
-              {:else if view.status === 'outbid'}
-                <span class="wm-bids-badge is-outbid">Dépassée</span>
-              {/if}
-              {#if view.badge}
-                <span
-                  class="wm-price-badge wm-bids-average"
-                  data-variant={view.badge.variant}
-                  data-single-sale={view.badge.singleSale ? '' : undefined}
-                  title={view.badge.title}>{view.badge.text}</span
-                >
-              {/if}
-            </div>
-          </div>
-          <span class="wm-bids-price" title="Prix actuel">{formatW(currentPrice(bid))}</span>
-          <span class="wm-bids-countdown" title={bid.end_at ? `Fin : ${new Date(bid.end_at).toLocaleString('fr-FR')}` : undefined}>
-            {formatRemaining(view.remaining)}
-          </span>
-          <button
-            type="button"
-            class="wm-tool-button wm-bids-bid"
-            disabled={view.blocker !== null}
-            title={view.blocker ? blockerTitle[view.blocker] : `Miser ${formatW(view.amount)}`}
-            aria-label={`Miser ${formatW(view.amount)} sur ${bid.name}`}
-            onclick={() => store.bid(bid.id)}
-          >
-            {store.pending[bid.id] ? '…' : `Miser ${number.format(view.amount)}`}
-          </button>
-          {#if store.rowErrors[bid.id]}
-            <div class="wm-bids-row-error" role="alert">{store.rowErrors[bid.id]}</div>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-    {#if store.loaded && !sorted.length}
-      <p class="wm-bids-empty">Tu n’es en lice sur aucune enchère.</p>
-    {/if}
+            </li>
+          {/each}
+        </ul>
+        {#if store.loaded && !sorted.length}
+          <p class="wm-bids-empty">Tu n’es en lice sur aucune enchère.</p>
+        {/if}
+      </section>
+
+      <section class="wm-bids-column" aria-label="Mes ventes en cours">
+        <h3 class="wm-bids-column-title">Mes ventes en cours <span class="wm-bids-count">{sales.length}</span></h3>
+        <ul class="wm-ranking-list wm-bids-list">
+          {#each sales as sale (sale.id)}
+            {@const view = saleView(sale)}
+            <li
+              class="wm-bids-row wm-sales-row"
+              class:is-ended={view.remaining <= 0}
+              class:is-urgent={view.remaining > 0 && view.remaining <= 60_000}
+            >
+              <div class="wm-ranking-thumb">
+                {#if sale.image_url}<img src={sale.image_url} alt="" loading="lazy" />{/if}
+              </div>
+              <div class="wm-bids-info">
+                <a class="wm-bids-card" href={`/marketplace/${encodeURIComponent(sale.id)}`} title={sale.name}>{sale.name}</a>
+                <div class="wm-bids-meta">
+                  {#if sale.rarity}<RarityPill rarity={sale.rarity} />{/if}
+                  {#if view.badge}
+                    <span
+                      class="wm-price-badge wm-bids-average"
+                      data-variant={view.badge.variant}
+                      data-single-sale={view.badge.singleSale ? '' : undefined}
+                      title={view.badge.title}>{view.badge.text}</span
+                    >
+                  {/if}
+                  {#if sale.bid_count !== null}
+                    <span class="wm-sales-detail">{sale.bid_count} mise{sale.bid_count > 1 ? 's' : ''}</span>
+                  {/if}
+                  {#if sale.leader && !view.noBid}
+                    <span class="wm-sales-detail" title="Meilleur enchérisseur">en tête : {sale.leader}</span>
+                  {/if}
+                </div>
+              </div>
+              <span class="wm-bids-price" title={view.noBid ? 'Prix de départ' : 'Prix actuel'}>
+                {formatW(currentPrice(sale))}
+                {#if view.noBid}<small class="wm-sales-nobid">aucune mise</small>{/if}
+              </span>
+              <span class="wm-bids-countdown" title={sale.end_at ? `Fin : ${new Date(sale.end_at).toLocaleString('fr-FR')}` : undefined}>
+                {formatRemaining(view.remaining)}
+              </span>
+            </li>
+          {/each}
+        </ul>
+        {#if store.loaded && !sales.length}
+          <p class="wm-bids-empty">Aucune vente en cours</p>
+        {/if}
+      </section>
+    </div>
   </div>
 </div>

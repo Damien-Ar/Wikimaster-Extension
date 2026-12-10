@@ -9,7 +9,7 @@ import type { PriceRequest } from '../prices/queue';
  * Tourne dans la page du site (script de contenu) : les requêtes partent avec l'origine et les cookies du site.
  */
 
-/** Liste des enchères du joueur, même URL que le legacy (fetchBids). Les mises sont dans `bidding`. */
+/** Liste des enchères du joueur, même URL que le legacy (fetchBids). Mes mises dans `bidding`, mes ventes dans `selling`. */
 export const MY_BIDS_PATH = '/api/marketplace?page=1&limit=1&mine=1';
 export const BALANCE_PATH = '/api/wikibidous';
 
@@ -108,8 +108,96 @@ export function extractBids(json: unknown): MyBid[] {
   return bids;
 }
 
-/** Réponse mine=1 présentée comme une liste du marché (`{ auctions }`) : ses cartes rejoignent `cards` (market:seen). */
-export const bidsAsMarketResponse = (json: unknown) => ({ auctions: rawBidding(json) });
+// --- Mes ventes en cours (`selling` de la même réponse) ---
+
+/**
+ * Forme de `selling` SUPPOSÉE, non observée : la même enchère que `bidding` (le legacy, features/activity.js,
+ * lit les deux tableaux avec la même fonction). Nombre de mises et pseudo du meneur : noms devinés, lus
+ * seulement s'ils sont présents. À confirmer avec le journal des clés (sellingKeys).
+ */
+const optionalCount = z
+  .unknown()
+  .optional()
+  .transform((v) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null));
+
+const saleSchema = bidSchema.extend({
+  bid_count: optionalCount,
+  bids_count: optionalCount,
+  /** Meneur, comme le legacy (current_bidder.username, à défaut display_name). */
+  current_bidder: z
+    .object({ username: z.string().nullish().catch(null), display_name: z.string().nullish().catch(null) })
+    .nullish()
+    .catch(null),
+});
+
+/** Une carte que le joueur a lui-même mise aux enchères. */
+export type MySale = {
+  id: string;
+  status: string | null;
+  card_id: string | null;
+  name: string;
+  rarity: Rarity | null;
+  image_url: string | null;
+  current_bid: number | null;
+  effective_bid: number | null;
+  listing_base_amount: number | null;
+  base_amount: number | null;
+  end_at: string | null;
+  /** Nombre de mises (bid_count, à défaut bids_count) ; null si le site ne le donne pas. */
+  bid_count: number | null;
+  /** Pseudo du meneur ; null si absent. */
+  leader: string | null;
+};
+
+const rawSelling = (json: unknown): unknown[] => {
+  const selling = (json as { selling?: unknown } | null)?.selling;
+  return Array.isArray(selling) ? selling : [];
+};
+
+/**
+ * Ventes en cours du joueur (`selling` de la réponse mine=1), même tolérance que extractBids : statut absent
+ * ou `active` seulement, entrée invalide ignorée seule. Triées par fin la plus proche (terminées en bas).
+ */
+export function extractSales(json: unknown, now: number): MySale[] {
+  const sales: MySale[] = [];
+  for (const item of rawSelling(json)) {
+    const parsed = saleSchema.safeParse(item);
+    if (!parsed.success) continue;
+    const s = parsed.data;
+    if (s.status && s.status !== 'active') continue;
+    sales.push({
+      id: s.id,
+      status: s.status ?? null,
+      card_id: s.card_id ?? s.card?.id ?? null,
+      name: s.card?.wikipedia_title?.trim() || 'Carte',
+      rarity: s.snapshot_rarity ?? s.card?.rarity ?? null,
+      image_url: s.card?.hide_image ? null : s.card?.image_url || null,
+      current_bid: s.current_bid ?? null,
+      effective_bid: s.effective_bid ?? null,
+      listing_base_amount: s.listing_base_amount ?? null,
+      base_amount: s.base_amount ?? null,
+      end_at: s.end_at ?? null,
+      bid_count: s.bid_count ?? s.bids_count ?? null,
+      leader: s.current_bidder?.username?.trim() || s.current_bidder?.display_name?.trim() || null,
+    });
+  }
+  return sortBids(sales, now);
+}
+
+/** Noms des clés de la première entrée de `selling` (pour confirmer sa forme) ; null si vide ou absent. */
+export function sellingKeys(json: unknown): string[] | null {
+  const first = rawSelling(json)[0];
+  return first && typeof first === 'object' && !Array.isArray(first) ? Object.keys(first).sort() : null;
+}
+
+/** Personne n'a misé sur la vente (current_bid absent, comme hasBid du legacy) : on affiche le prix de départ. */
+export const hasNoBid = (sale: Pick<MySale, 'current_bid'>) => sale.current_bid == null;
+
+/**
+ * Réponse mine=1 présentée comme une liste du marché (`{ auctions }`) : les cartes de mes mises et de mes
+ * ventes rejoignent `cards` (market:seen).
+ */
+export const bidsAsMarketResponse = (json: unknown) => ({ auctions: [...rawBidding(json), ...rawSelling(json)] });
 
 /** Clés de prix des enchères (card_id + rareté de l'exemplaire vendu), sans doublon. */
 export function bidPriceRequests(bids: readonly Pick<MyBid, 'card_id' | 'rarity'>[]): PriceRequest[] {
@@ -223,7 +311,7 @@ export const rateLimitPause = (retryAfterMs: number | null | undefined) => Math.
 
 /**
  * Délai avant la prochaine relecture automatique, fenêtre ouverte ; null : plus de relecture automatique
- * (session absente, ou liste lue sans enchère active : le bouton « Actualiser » reste disponible).
+ * (session absente, ou liste lue sans mise ni vente active : le bouton « Actualiser » reste disponible).
  * - pause en cours (limite du site) : jusqu'à sa fin ;
  * - sinon 10 s après la dernière lecture si l'onglet est visible, 30 s s'il est caché (0 si déjà dépassé).
  */
@@ -238,11 +326,13 @@ export function nextRefreshDelay(state: {
   /** Une liste a déjà été lue avec succès. */
   loaded: boolean;
   bids: readonly Pick<BidFields, 'end_at'>[];
+  /** Mes ventes : une vente active suffit aussi à continuer les relectures. */
+  sales?: readonly Pick<BidFields, 'end_at'>[];
 }): number | null {
-  const { now, hidden, lastReadAt, pausedUntil, stopped, loaded, bids } = state;
+  const { now, hidden, lastReadAt, pausedUntil, stopped, loaded, bids, sales = [] } = state;
   if (stopped) return null;
   if (pausedUntil !== null && pausedUntil > now) return pausedUntil - now;
-  if (loaded && !hasActiveBids(bids, now)) return null;
+  if (loaded && !hasActiveBids(bids, now) && !hasActiveBids(sales, now)) return null;
   const period = hidden ? REFRESH_HIDDEN_MS : REFRESH_VISIBLE_MS;
   return Math.max(0, lastReadAt + period - now);
 }
@@ -265,11 +355,11 @@ export class BidsSessionError extends Error {
   }
 }
 
-/** Liste des enchères du joueur. Lève RateLimitedError, BidsSessionError ou HttpError. */
-export async function fetchMyBids(fetchImpl: FetchLike = fetch): Promise<{ bids: MyBid[]; json: unknown }> {
+/** Mises et ventes du joueur, une seule requête. Lève RateLimitedError, BidsSessionError ou HttpError. */
+export async function fetchMyBids(fetchImpl: FetchLike = fetch, now = Date.now()): Promise<{ bids: MyBid[]; sales: MySale[]; json: unknown }> {
   try {
     const json = await getJson(MY_BIDS_PATH, fetchImpl);
-    return { bids: extractBids(json), json };
+    return { bids: extractBids(json), sales: extractSales(json, now), json };
   } catch (err) {
     if (err instanceof NotLoggedInError || (err instanceof HttpError && err.status === 403)) throw new BidsSessionError();
     throw err;

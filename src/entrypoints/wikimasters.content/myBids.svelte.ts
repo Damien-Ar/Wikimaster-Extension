@@ -15,12 +15,17 @@ import {
   placeBid,
   priceKey,
   rateLimitPause,
+  sellingKeys,
   type MinimumHint,
   type MyBid,
+  type MySale,
 } from '@/lib/market/myBids';
 
 /** Tant qu'un prix est en file, on redemande son état à ce rythme (comme les badges). */
 const PRICE_POLL_MS = 5000;
+
+/** Clés de la première vente déjà journalisées (une fois par page) : forme de `selling` à confirmer. */
+let sellingKeysLogged = false;
 
 /**
  * État de la fenêtre « Mes enchères », en mémoire seulement : rien n'est gardé en base pour les enchères
@@ -29,6 +34,8 @@ const PRICE_POLL_MS = 5000;
  */
 export class MyBidsState {
   bids = $state<MyBid[]>([]);
+  /** Mes ventes en cours (`selling` de la même réponse). */
+  sales = $state<MySale[]>([]);
   userId = $state<string | null>(null);
   balance = $state<number | null>(null);
   loaded = $state(false);
@@ -79,7 +86,7 @@ export class MyBidsState {
     this.#timer = this.#tick = null;
   }
 
-  /** Relecture automatique désactivée : liste lue sans enchère active, ou session absente. */
+  /** Relecture automatique désactivée : liste lue sans mise ni vente active, ou session absente. */
   get autoStopped() {
     return this.#delay(this.now) === null;
   }
@@ -95,9 +102,11 @@ export class MyBidsState {
     this.loading = true;
     const generation = this.#generation;
     try {
-      const { bids, json } = await fetchMyBids();
+      const { bids, sales, json } = await fetchMyBids();
       if (this.#destroyed || generation !== this.#generation) return;
       this.bids = bids;
+      this.sales = sales;
+      this.#logSellingKeys(json);
       const ids = new Set(bids.map((b) => b.id));
       for (const id of Object.keys(this.minHints)) if (!ids.has(id)) delete this.minHints[id];
       // Seul l'id du joueur est lu dans le cookie de session, jamais gardé ailleurs qu'ici.
@@ -183,6 +192,7 @@ export class MyBidsState {
       stopped: this.stopped,
       loaded: this.loaded,
       bids: this.bids,
+      sales: this.sales,
     });
   }
 
@@ -199,12 +209,21 @@ export class MyBidsState {
     }, delay);
   }
 
+  /** Débogage : noms des clés de la première vente reçue, une seule fois (aucune valeur). */
+  #logSellingKeys(json: unknown) {
+    if (sellingKeysLogged) return;
+    const keys = sellingKeys(json);
+    if (!keys) return;
+    sellingKeysLogged = true;
+    console.info('[WikiMasters] clés de « selling » (Mes ventes en cours) :', keys.join(', '));
+  }
+
   async #readBalance() {
     const balance = await fetchBalance();
     if (balance !== null && !this.#destroyed) this.balance = balance;
   }
 
-  /** Cartes des enchères enregistrées dans `cards`, comme une liste du marché. */
+  /** Cartes des mises et des ventes enregistrées dans `cards`, comme une liste du marché. */
   #recordCards(json: unknown) {
     const message: Request = { type: 'market:seen', inspect: false, response: bidsAsMarketResponse(json) };
     browser.runtime.sendMessage(message).catch((err) => console.warn('[WikiMasters] cartes des enchères non enregistrées', err));
@@ -212,7 +231,7 @@ export class MyBidsState {
 
   /** Prix moyens (clé card_id + snapshot_rarity) ; enqueue : les nouveaux passent en file en priorité écran (p1). */
   async #loadPrices(enqueue: boolean) {
-    const requests = bidPriceRequests(this.bids);
+    const requests = bidPriceRequests([...this.bids, ...this.sales]);
     const fresh = requests.filter((r) => !this.#asked.has(priceKey(r.card_id, r.rarity)));
     const wanted = enqueue ? requests : requests.filter((r) => this.prices[priceKey(r.card_id, r.rarity)]?.pending);
     if (!wanted.length) return;
