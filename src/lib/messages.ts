@@ -101,6 +101,8 @@ export type Request =
   | { type: 'trades:seen'; response: unknown }
   /** Prix des cartes d'échanges ; enqueue : met en file (p1) ceux à charger. Réponse : TradePricesResponse. */
   | { type: 'trades:prices'; requests: PriceRequest[]; enqueue: boolean }
+  /** Prix par clé card_id + rareté (« Mes enchères ») ; enqueue : met en file (p1) ceux à charger. Réponse : TradePricesResponse. */
+  | { type: 'prices:for-keys'; requests: PriceRequest[]; enqueue: boolean }
   /** Image et rareté des cartes connues pour ces titres (mini-cartes). Réponse : Response<Record<titre normalisé, CardPreviewInfo[]>>. */
   | { type: 'cards:previews'; names: string[] };
 

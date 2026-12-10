@@ -234,3 +234,17 @@ html.wm-hide-card-stats div[class*="fixed"][class*="inset-0"] div.grid:has(> .ca
 .wm-pull-stats:empty {
   display: none;
 }
+
+/* Pastille de rareté (RarityPill.svelte) : couleur du site (--color-rarity-*), comme ses propres badges. */
+.wm-rarity-pill {
+  display: inline-block;
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--wm-rarity-color, #94a3b8);
+  color: rgb(13, 17, 23);
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.4;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--wm-rarity-color, #94a3b8) 55%, transparent);
+}

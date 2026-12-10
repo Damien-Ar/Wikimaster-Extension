@@ -213,6 +213,7 @@ export default defineBackground(() => {
       case 'trades:seen':
         return reply(recordTrades(db, message.response), sendResponse, 'lecture des échanges impossible');
       case 'trades:prices':
+      case 'prices:for-keys':
         return reply(
           tradePrices(db, message.requests, { enqueue: message.enqueue }).then((data) => {
             if (data.enqueued) runWorker();

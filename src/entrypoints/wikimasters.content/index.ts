@@ -3,6 +3,7 @@ import './legacy-styles.css';
 import './legacy-ui.css';
 import './families.css';
 import './trades.css';
+import './my-bids.css';
 import { mount, unmount } from 'svelte';
 import { browser } from 'wxt/browser';
 import CollectionModal from './CollectionModal.svelte';
@@ -10,6 +11,7 @@ import FamiliesPage from './FamiliesPage.svelte';
 import { familiesUrl, goToFamilies, isFamiliesRoute, REFRESH_EVENT, ROUTE_EVENT } from './familiesRoute';
 import SaleModal from './SaleModal.svelte';
 import DuplicatesModal from './DuplicatesModal.svelte';
+import MyBidsModal from './MyBidsModal.svelte';
 import { refreshDuplicates } from './duplicates.svelte';
 import { followSaleCancelled, onCollectionLoaded, refreshCollection, stopCollectionPolling } from './collectionJob.svelte';
 import Toolbar from './Toolbar.svelte';
@@ -405,7 +407,7 @@ export default defineContentScript({
       modal = null;
       modalHost.remove();
     }
-    function openModal(component: typeof CollectionModal | typeof SaleModal | typeof DuplicatesModal) {
+    function openModal(component: typeof CollectionModal | typeof SaleModal | typeof DuplicatesModal | typeof MyBidsModal) {
       if (modal) return;
       document.body.append(modalHost);
       modal = mount(component, { target: modalHost, props: { onClose: closeModal } });
@@ -454,6 +456,8 @@ export default defineContentScript({
         onOpen: () => openModal(CollectionModal),
         onOpenSale: () => openModal(SaleModal),
         onOpenDuplicates: () => openModal(DuplicatesModal),
+        // Mes enchères : relectures seulement fenêtre ouverte, arrêtées par closeModal (aussi dans ctx.onInvalidated).
+        onOpenBids: () => openModal(MyBidsModal),
       },
     });
     // Un chargement déjà en cours (lancé avant un rechargement de page) reste suivi.

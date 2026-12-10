@@ -83,6 +83,17 @@ Depuis la fenêtre : « Mettre en vente » un exemplaire (ordinaire, puis brilla
 que « Plus chères »), et poser / retirer une étiquette sur tous les exemplaires de la carte. L’étiquette part de la page avec la session Supabase du site
 (`POST` / `DELETE` sur `/rest/v1/user_card_tags`), puis la collection de l’extension est mise à jour.
 
+## Mes enchères
+
+Le bouton « Mes enchères » de la barre de /collection ouvre une fenêtre : enchères où tu as misé (`GET /api/marketplace?page=1&limit=1&mine=1`,
+liste `bidding`), actives d’abord par fin la plus proche, terminées en bas. Pour chacune : carte, rareté en couleur, « Possédée » si tu l’as déjà (champ `owned` du site), prix actuel, « En tête » / « Dépassée »
+(id du joueur lu dans le cookie de session, jamais le jeton), compte à rebours, badge de prix moyen (rareté de l’exemplaire vendu, file des prix en priorité écran).
+En-tête : solde de WikiBidous (`GET /api/wikibidous`). « Miser N » mise le minimum en un clic, sans confirmation (`POST /api/marketplace/{id}/bid` `{ amount }`,
+prix actuel + 10 % arrondi au supérieur) ; désactivé si l’enchère est terminée, si tu es en tête, pendant la mise ou si le solde est insuffisant.
+La liste se relit toutes les 10 s (30 s onglet caché) **seulement pendant que la fenêtre est ouverte**, pause de 2 min au moins sur limite du site,
+arrêt quand plus aucune enchère n’est active (bouton « Actualiser »). Pas de son, pas de page dédiée ; rien n’est gardé en base pour les enchères.
+Logique dans `src/lib/market/myBids.ts`.
+
 ## Prix sur le marché
 
 Sur `/marketplace`, les cartes reçoivent le même badge de prix, lu seulement dans la base (aucun chargement à l’affichage).

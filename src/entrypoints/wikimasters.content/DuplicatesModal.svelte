@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RarityPill from './RarityPill.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { humanElapsed } from '@/lib/collection/format';
   import { priceDetail, priceFlags } from '@/lib/prices/display';
@@ -192,7 +193,7 @@
                 {#if row.starred}<span class="wm-ranking-star" title="Carte en favori">★</span>{/if}{row.name}
               </div>
               <div class="wm-ranking-meta">
-                {row.rarity}
+                <RarityPill rarity={row.rarity} />
                 <span class="wm-ranking-count" title={`${row.copies} exemplaires possédés, ${row.extra_copies} en trop`}>×{row.copies}</span>
                 {#if row.shiny_copies}
                   <span class="wm-ranking-tag">{row.shiny_copies} brillant{s(row.shiny_copies)}</span>

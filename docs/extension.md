@@ -9,7 +9,7 @@ Elle garde une copie locale de la collection du joueur dans IndexedDB et ajoute 
 | --- | --- |
 | [WXT](https://wxt.dev/) 0.21 | Build, manifeste, points d'entrée, rechargement à chaud (`npm run dev` ouvre Brave avec le profil `.browser-profile/`). |
 | TypeScript | Tout le code. |
-| Svelte 5 | Popup, fenêtres (« Plus chères », « Mes doublons », chargement de la collection) et page Familles. |
+| Svelte 5 | Popup, fenêtres (« Plus chères », « Mes doublons », « Mes enchères », chargement de la collection) et page Familles. |
 | Dexie 4 | Accès à IndexedDB (base `wikimaster`). |
 | Zod 4 | Schémas des tables et validation des réponses du site. |
 | Vitest + fake-indexeddb | Tests (`tests/*.test.ts`), base simulée en mémoire. |
@@ -37,14 +37,14 @@ flowchart LR
   SW --> DB
   SW --> ST
   SW -- "GET avec cookies,<br/>1 requête à la fois" --> API
-  UI -- "POST vente / étiquettes<br/>depuis la page" --> API
+  UI -- "POST vente / mises / étiquettes<br/>depuis la page" --> API
 ```
 
 Les quatre pièces :
 
 1. **`src/entrypoints/site-hook.content.ts`**, injecté dans le monde MAIN au `document_start`. Il enveloppe `fetch` et `XMLHttpRequest` avant le code du site, lit la requête (méthode, corps) et une copie de la réponse, sans jamais les modifier ni les retarder. Il transmet ce qu'il voit par `window.postMessage`.
 2. **`src/entrypoints/wikimasters.content/`**, script de contenu du monde isolé. Il relaie les messages du hook au service worker, pose la barre d'outils, les badges de prix, le bouton Wikipédia, le lien « Familles », et monte les composants Svelte.
-3. **`src/entrypoints/background.ts`**, le service worker. Seul à écrire dans la base. Il répond aux messages typés de `src/lib/messages.ts` (`collection:*`, `prices:*`, `sale:*` dont `sale:cancelled`, `packs:opened`, `pulls:*`, `tags:changed`, `cards:*`, `market:seen`, `families:*` dont l'export / import `families:export`, `families:import-preview`, `families:import`, `families:card-rows`, `families:unknown-cards`, `trades:*`), lance le chargement de la collection et fait tourner le job des prix.
+3. **`src/entrypoints/background.ts`**, le service worker. Seul à écrire dans la base. Il répond aux messages typés de `src/lib/messages.ts` (`collection:*`, `prices:*`, `sale:*` dont `sale:cancelled`, `packs:opened`, `pulls:*`, `tags:changed`, `cards:*`, `market:seen`, `prices:for-keys`, `families:*` dont l'export / import `families:export`, `families:import-preview`, `families:import`, `families:card-rows`, `families:unknown-cards`, `trades:*`), lance le chargement de la collection et fait tourner le job des prix.
 4. **`src/entrypoints/popup/`**, le popup : nombre de lignes par table (dont « Tirages »), état de la file des prix (prochaines cartes et leur priorité), réglages d'affichage. Le chargement de la collection se lance depuis la barre de /collection.
 
 La logique est dans `src/lib/` (sans dépendance au navigateur, donc testable) : `api/` (client HTTP), `collection/`, `prices/`, `market/`, `cards/`, `families/`, `trades/`, `db/`.
@@ -149,12 +149,13 @@ Autres rythmes :
 | Cartes d'un import de familles (Supabase `cards?id=in.(…)`) | Lots de 50, 1 à la fois, 1 à 2 s d'écart ; arrêt à la première erreur. |
 | Recherche marché des familles (`/api/marketplace?q=…`) | 3 pages au plus par mot, 1 à 2 s d'écart, arrêt sur limite du site. |
 | Catalogue (`/api/cards`) | Une page par clic ou changement de filtre, jamais à la frappe. |
+| « Mes enchères » (`/api/marketplace?…&mine=1`) | Seulement fenêtre ouverte : relecture 10 s après la précédente (onglet visible) ou 30 s (onglet caché), relecture immédiate au retour sur l'onglet si le délai est passé ; limite du site : `Retry-After`, au moins 2 min, puis une relecture ; arrêt sur session absente (401 / 403) ou quand aucune enchère n'est active (bouton « Actualiser »). Solde `/api/wikibidous` : à l'ouverture et après chaque mise. Mise : un clic = une requête, puis relecture. |
 
 ## Fonctionnalités
 
 ### Barre de la collection et chargement
 
-Sur `/collection`, sous l'en-tête, la barre d'action reprise du legacy (boutons « Charger la collection », « Plus chères », « Voir les doublons (N) »).
+Sur `/collection`, sous l'en-tête, la barre d'action reprise du legacy (boutons « Charger la collection », « Plus chères », « Voir les doublons (N) », « Mes enchères »).
 
 « Charger la collection » ouvre la fenêtre du legacy : choix des raretés (préréglages Rares / Courantes / Toutes) et option « Relire toute la collection ». Le service worker lit `sort=added` avec un `rarity=` par rareté choisie (aucun si toutes). Sans relecture complète, il s'arrête sur la première page complète dont tous les exemplaires sont déjà en base : rien de nouveau, une page lue ; des nouveautés sur N pages, N + 1 pages lues. Une page où des cartes connues se mêlent à des nouvelles (carte revenue d'une vente annulée, tirage déjà enregistré par l'interception des packs) ne l'arrête pas. Ni le total du site ni l'ordre des dates ne sont contrôlés : avant, l'arrêt exigeait « connus + nouveaux = total » et un ordre `added_at` décroissant, ce qui échouait dès qu'un exemplaire vendu ou échangé restait en base ou qu'une carte revenait avec une date décalée, et toute la collection était relue. Seule une lecture qui atteint la dernière page (relecture complète, ou collection courte) retire les exemplaires disparus (vendus, échangés) ; le résumé indique « Arrêt aux cartes déjà connues » en cas d'arrêt anticipé. Les prix des cartes lues passent en file au fil des pages. Un chargement en cours reste suivi après un rechargement de la page.
 
@@ -185,6 +186,22 @@ Code : `SaleModal.svelte`, `selling.ts`, `src/lib/market/listing.ts`, `src/lib/m
 « Voir les doublons (N) » ouvre « Mes doublons » : cartes (même `card_id`) possédées en plusieurs exemplaires, brillantes comprises, triées par nombre d'exemplaires puis valeur des exemplaires en trop. « + » et « Liste partielle » tant que toutes les raretés n'ont pas été lues par un chargement complet. Depuis la fenêtre : mettre en vente un exemplaire (ordinaire, puis brillant, favori en dernier avec confirmation), poser ou retirer une étiquette sur tous les exemplaires de la carte.
 
 Code : `src/lib/collection/duplicates.ts`, `DuplicatesModal.svelte`, `tagging.ts`.
+
+### Mes enchères
+
+N° 28 du legacy (`features/my-bids.js`, page dédiée `/marketplace?wm=bids`), simplifié : bouton « Mes enchères » de la barre de /collection qui ouvre une fenêtre (même mécanisme et même style que « Mes doublons »). Ni alerte sonore, ni page dédiée, ni lien dans le menu, ni réglage.
+
+- **Liste** : `GET /api/marketplace?page=1&limit=1&mine=1` (URL du legacy), tableau `bidding` de la réponse (la réponse a aussi `selling`, `won`, `maxConcurrentAuctions`, non utilisés). Parsing Zod tolérant (`extractBids`) : entrée sans `id` ignorée seule ; statut absent ou `active` seulement, comme le legacy. Champs lus : `id`, `status`, `card_id`, `snapshot_rarity`, `current_bid`, `effective_bid`, `listing_base_amount`, `base_amount`, `current_bidder_id`, `end_at`, `card { id, wikipedia_title, rarity, image_url, hide_image }`. Tri : actives d'abord, fin la plus proche en premier, terminées en bas.
+- **Ligne** : image (sauf `hide_image`), titre (lien vers l'enchère), rareté de l'exemplaire vendu, statut, badge de prix moyen (`badgeView`, ⏳ et rouge une seule vente), prix actuel (`effective_bid`, puis `current_bid`, `listing_base_amount`, `base_amount`), compte à rebours mis à jour chaque seconde (rouge sous 1 min).
+- **Statut** : « En tête » si `current_bidder_id` vaut l'id du joueur, « Dépassée » sinon. L'id vient du cookie de session Supabase (`sb-<projet>-auth-token`, morceaux `.0`, `.1`… recollés, préfixe `base64-` décodé) : seul `user.id` est lu, aucun jeton n'est gardé ni transmis. Sans cookie lisible, pas de statut (et le bouton n'est pas bloqué par « déjà en tête »).
+- **Possession** : « Possédée » quand le champ `owned` de l'entrée vaut `true` (absent du legacy), comme simple rappel ; rien sinon. La rareté s'affiche en pastille à la couleur du site (`--color-rarity-*`).
+- **Mise en un clic**, sans confirmation : `POST /api/marketplace/{id}/bid` `{ amount }` depuis la page (cookies du site). Montant : prix actuel + 10 % arrondi au supérieur, ou le prix de départ si personne n'a misé (`nextBidAmount`) ; si le site refuse en citant un minimum (« minimum 1 100 wikibidous »), ce minimum est retenu pour la ligne tant que le prix ne bouge pas. Réponse positive : la ligne passe à `current_bid` de la réponse (à défaut le montant misé), joueur en tête, solde pris dans `bidder_balance` ; puis relecture du solde et de la liste. Bouton désactivé si l'enchère est terminée, si le joueur est en tête, pendant la mise, ou si le solde connu est inférieur au montant. Erreurs affichées sous la ligne (refus du site, réseau, limite du site).
+- **Solde** : `GET /api/wikibidous` → `{ balance }`, à l'ouverture et après chaque mise.
+- **Prix** : les cartes de la réponse sont enregistrées dans `cards` (`market:seen`, la réponse présentée comme `{ auctions: bidding }`) ; les prix (clé `card_id` + `snapshot_rarity`) sont demandés par `prices:for-keys` (même traitement que `trades:prices`) et mis en file en p1 la première fois qu'une clé apparaît ; relus toutes les 5 s tant que l'un est en attente.
+- **Rythme** (`nextRefreshDelay`) : voir « Autres rythmes ». Tout s'arrête à la fermeture (minuteries, écouteur `visibilitychange`) et à l'invalidation du script de contenu (`closeModal`).
+- Rien en base pour les enchères : état en mémoire de la fenêtre.
+
+Code : `src/lib/market/myBids.ts`, `MyBidsModal.svelte`, `myBids.svelte.ts`, `my-bids.css`.
 
 ### Prix sur le marché
 

@@ -8,7 +8,14 @@
     onOpen,
     onOpenSale,
     onOpenDuplicates,
-  }: { version: string; onOpen: () => void; onOpenSale: () => void; onOpenDuplicates: () => void } = $props();
+    onOpenBids,
+  }: {
+    version: string;
+    onOpen: () => void;
+    onOpenSale: () => void;
+    onOpenDuplicates: () => void;
+    onOpenBids: () => void;
+  } = $props();
 
   // « Voir les doublons (N) », « + » tant que toute la collection n'a pas été lue (comme le legacy).
   const duplicatesLabel = $derived.by(() => {
@@ -46,6 +53,14 @@
   onclick={onOpenDuplicates}
 >
   {duplicatesLabel}
+</button>
+<button
+  type="button"
+  class="wm-tool-button"
+  title="Enchères où tu as misé : prix actuel, statut, temps restant et mise du minimum en un clic"
+  onclick={onOpenBids}
+>
+  Mes enchères
 </button>
 {#if job.state === 'running' && job.progress.newCopies}
   <span class="wm-tools-status" data-kind="ok">{job.progress.newCopies > 1 ? `${job.progress.newCopies} nouveaux exemplaires` : '1 nouvel exemplaire'}</span>

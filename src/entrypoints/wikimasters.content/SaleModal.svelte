@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RarityPill from './RarityPill.svelte';
   import { onMount } from 'svelte';
   import { browser } from 'wxt/browser';
   import { sellRow, type SellButtonState, type SellOptions } from './selling';
@@ -210,7 +211,7 @@
               {#if row.starred}<span class="wm-ranking-star" title="Carte en favori">★</span>{/if}{row.name}
             </div>
             <div class="wm-ranking-meta">
-              {row.rarity}
+              <RarityPill rarity={row.rarity} />
               {#if row.count > 1}
                 <span class="wm-ranking-count" title={`${row.count} exemplaires possédés`}>×{row.count}</span>
               {/if}

@@ -1,11 +1,11 @@
 # Roadmap
 
-État au 5 décembre 2026, d'après l'[inventaire des fonctionnalités](https://claude.ai/artifact/Muq5RhFLi9XxPgzRTpRPvm) de l'ancienne extension. Les numéros sont ceux de l'inventaire et de [legacy.md](legacy.md).
+État au 9 décembre 2026, d'après l'[inventaire des fonctionnalités](https://claude.ai/artifact/Muq5RhFLi9XxPgzRTpRPvm) de l'ancienne extension. Les numéros sont ceux de l'inventaire et de [legacy.md](legacy.md).
 
 | Statut | Nombre | Fonctionnalités |
 | --- | --- | --- |
-| Fait | 14 | 1, 2, 3, 4, 5, 6, 7, 9, 13, 15, 16, 22, 25, 26 |
-| À faire | 1 | 28 |
+| Fait | 15 | 1, 2, 3, 4, 5, 6, 7, 9, 13, 15, 16, 22, 25, 26, 28 |
+| À faire | 0 | — |
 | À décider | 3 | 10, 19, 20 |
 | Abandonné | 10 | 8, 11, 12, 14, 17, 18, 21, 23, 24, 27 |
 
@@ -27,16 +27,13 @@
 | 22 | Bouton Wikipédia | Bouton « W » sur toutes les pages, lien depuis `cards.wikipedia_url`. |
 | 25 | Masquer ATK / DEF | Case du popup (section « Affichage »), sur toutes les pages. |
 | 26 | Mode compact | Case du popup, pour /collection et /global-collection ; pas de bouton sur le site. |
+| 28 | « Mes enchères » avec mise rapide | Simplifié : fenêtre ouverte depuis la barre de /collection (pas de page dédiée, pas de lien dans le menu, pas d'alerte sonore, pas de réglage). Enchères où le joueur a misé (`GET /api/marketplace?mine=1`), statut En tête / Dépassée, compte à rebours, badge de prix moyen, solde, mise du minimum en un clic (+10 %). Relecture toutes les 10 s (30 s onglet caché) seulement fenêtre ouverte, pause de 2 min au moins sur limite du site, arrêt sans enchère active. |
 
 Détails dans [extension.md](extension.md).
 
 ## À faire
 
-| # | Fonctionnalité | Ce que demande le portage |
-| --- | --- | --- |
-| 28 | Page « Mes enchères » avec mise rapide | Moyen. Enchères actives (`GET /api/marketplace?mine=1`), solde (`GET /api/wikibidous`), « miser le minimum » (`POST /api/marketplace/{id}/bid`, +10 %), alerte sonore. La logique pure de `my-bids-logic.js` (22 tests) peut servir de modèle. Rafraîchissement à caler sur le rythme des requêtes. |
-
-Ordre suggéré : 28.
+Rien : toutes les fonctionnalités retenues sont portées.
 
 Suivis techniques en attente :
 
