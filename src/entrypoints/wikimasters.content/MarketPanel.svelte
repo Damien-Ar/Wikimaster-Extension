@@ -14,6 +14,15 @@
   const searched = $derived(missing.filter((c) => market.cards[c.card.card_id]?.searchedAt || market.cards[c.card.card_id]?.loading).length);
   const available = $derived(missing.filter((c) => market.cards[c.card.card_id]?.offers.length).length);
 
+  /** Cartes avec au moins une annonce d'abord, puis ordre alphabétique du nom. */
+  const sorted = $derived(
+    [...missing].sort((a, b) => {
+      const oa = market.cards[a.card.card_id]?.offers.length ? 1 : 0;
+      const ob = market.cards[b.card.card_id]?.offers.length ? 1 : 0;
+      return ob - oa || a.card.name.localeCompare(b.card.name, 'fr', { sensitivity: 'base' });
+    }),
+  );
+
   const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
   const endFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const formatEnd = (value: string | null) => {
@@ -76,7 +85,7 @@
   </div>
 
   <div class="wm-family-market-groups">
-    {#each missing as view (view.card.card_id)}
+    {#each sorted as view (view.card.card_id)}
       {@const card = view.card}
       {@const state = market.cards[card.card_id] ?? emptyCardMarket()}
       {@const offers = [...state.offers].sort(byEnd)}
