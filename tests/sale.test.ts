@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type WikiMasterDB } from '../src/lib/db';
 import { createListing, type ListingRequest } from '../src/lib/market/listing';
-import { buildSaleData, forgetCard, recordListing } from '../src/lib/market/sale';
+import { buildSaleData, closeSale, forgetCard, openSale, readSalePage, recordListing, SALE_PAGE_SIZE, saleTagOptions, SALE_SESSION_TTL_MS, UNTAGGED } from '../src/lib/market/sale';
 
 const NOW = Date.parse('2026-12-04T20:00:00Z');
 const copy = (copy_id: string, card_id: string, over: Partial<{ starred: boolean; tags: string[] }> = {}) => ({
@@ -38,6 +38,49 @@ describe('données de la vente rapide', () => {
     await db.delete();
   });
 
+  it('filtre avant la lecture : sans étiquette, une étiquette, favoris', async () => {
+    const ids = async (filter: { tag: string; starredOnly: boolean }) => (await buildSaleData(db, NOW, filter)).rows.map((r) => r.card_id).sort();
+    expect(await ids({ tag: UNTAGGED, starredOnly: false })).toEqual(['b', 'c', 'd']);
+    expect(await ids({ tag: 't1', starredOnly: false })).toEqual(['a']);
+    expect(await ids({ tag: '', starredOnly: true })).toEqual(['a']);
+    expect(await ids({ tag: UNTAGGED, starredOnly: true })).toEqual([]);
+    // Seuls les prix des cartes filtrées sont mis en file.
+    await db.price_queue.clear();
+    expect((await buildSaleData(db, NOW, { tag: 't1', starredOnly: false })).pricesQueued).toBe(0);
+  });
+
+  it('envoie le classement par pages : résumé, rang absolu, expiration', async () => {
+    await db.cards.bulkPut(Array.from({ length: 120 }, (_, i) => card(`z${i}`, `Zeta ${String(i).padStart(3, '0')}`)));
+    await db.copies.bulkPut(Array.from({ length: 120 }, (_, i) => copy(`zc${i}`, `z${i}`)));
+    await db.prices.bulkPut(Array.from({ length: 120 }, (_, i) => price(`z${i}`, 1000 + i)));
+
+    const opened = await openSale(db, NOW, undefined, { id: 's1' });
+    // Classement : 120 + a (100) + b (500) + c (invendue) = 123 cartes avec un prix ; d sans prix n'y est pas.
+    expect(opened.summary).toEqual({ visible: 123, ranked: 123, priced: 122, all: 124 });
+    expect(opened.rows).toHaveLength(SALE_PAGE_SIZE);
+    expect(opened.rows[0]).toMatchObject({ card_id: 'z119', rank: 0 });
+
+    const second = readSalePage('s1', SALE_PAGE_SIZE, NOW)!;
+    expect(second[0]!.rank).toBe(SALE_PAGE_SIZE);
+    expect(readSalePage('s1', 100, NOW)).toHaveLength(23);
+    expect(readSalePage('inconnue', 0, NOW)).toBeNull();
+
+    // Avec un filtre : toutes les cartes qui le passent, sans prix comprises.
+    const untagged = await openSale(db, NOW, { tag: UNTAGGED, starredOnly: false }, { id: 's2' });
+    expect(untagged.summary.visible).toBe(untagged.summary.all);
+    expect(readSalePage('s1', 0, NOW)).toBeNull(); // remplacée par la nouvelle ouverture
+
+    expect(readSalePage('s2', 0, NOW + SALE_SESSION_TTL_MS + 1)).toBeNull();
+    await openSale(db, NOW, undefined, { id: 's3' });
+    closeSale('s3');
+    expect(readSalePage('s3', 0, NOW)).toBeNull();
+  });
+
+  it('liste les étiquettes portées, avec leur nombre d’exemplaires', async () => {
+    await db.tags.put({ tag_id: 't2', name: 'Vide', color: null, updated_at: 0 });
+    expect(await saleTagOptions(db)).toEqual([{ tag_id: 't1', name: 'Échange', color: '#f00', updated_at: 0, copies: 1 }]);
+  });
+
   it('regroupe par carte, trie par prix décroissant et met les prix manquants en file', async () => {
     const data = await buildSaleData(db, NOW);
     expect(data.rows.map((r) => [r.card_id, r.average, r.priced])).toEqual([
@@ -54,7 +97,6 @@ describe('données de la vente rapide', () => {
     // Non favori d'abord.
     expect(alpha.copies.map((c) => c.copy_id)).toEqual(['a2', 'a1']);
     expect(alpha.tags.map((t) => t.name)).toEqual(['Échange']);
-    expect(data.tags).toEqual([{ tag_id: 't1', name: 'Échange', color: '#f00', updated_at: 0, cardCount: 1 }]);
     expect(data.pricesQueued).toBe(1);
     expect(await db.price_queue.get(['d', 'R'])).toBeDefined();
   });

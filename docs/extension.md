@@ -174,7 +174,7 @@ Code : `src/lib/prices/lookup.ts`, `src/lib/prices/display.ts`.
 
 ### Plus chères et mise en vente
 
-Fenêtre « Cartes les plus chères » du legacy : cartes possédées triées par prix moyen (moyenne seule, détail min, max, ventes et semaine en infobulle ; ⏳ et rouge comme les badges, sans effet sur le tri), filtres favoris, étiquettes et « Sans étiquette », prix et durée communs (1 h par défaut), bouton « Mettre en vente » par carte.
+Fenêtre « Cartes les plus chères » du legacy : cartes possédées triées par prix moyen (moyenne seule, détail min, max, ventes et semaine en infobulle ; ⏳ et rouge comme les badges, sans effet sur le tri), filtres favoris, étiquettes et « Sans étiquette » (choisis avant le chargement : la fenêtre s'ouvre sans rien lire, le bouton « Charger » envoie les filtres au service worker, `sale:data` avec `filter`, qui ne lit que les cartes voulues, garde la liste triée dans le service worker et renvoie le résumé et la première page de 50 cartes ; `sale:page` donne la suite quand on fait défiler, `sale:close` libère la liste, oubliée aussi après 15 min ou au redémarrage du service worker ; `sale:tags` liste les étiquettes portées par un index), prix et durée communs (1 h par défaut), bouton « Mettre en vente » par carte.
 
 La vente part de la page (`POST /api/marketplace` `{ card_id, base_amount, duration_minutes }`) :
 

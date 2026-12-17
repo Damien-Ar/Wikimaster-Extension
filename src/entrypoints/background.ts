@@ -31,7 +31,7 @@ import { loadWishlistIntoFamily, wishlistFamilies } from '@/lib/families/wishlis
 import type { CollectionLoadOptions } from '@/lib/collection/loadAll';
 import type { Rarity } from '@/lib/db/schemas';
 import type { CollectionJob, CollectionStatus, Request } from '@/lib/messages';
-import { buildSaleData, forgetCard, forgetCopies, recordListing, recordSiteListing } from '@/lib/market/sale';
+import { closeSale, forgetCard, forgetCopies, openSale, readSalePage, recordListing, recordSiteListing, saleTagOptions } from '@/lib/market/sale';
 import { pricesForShownCards } from '@/lib/prices/lookup';
 import { enqueueInspectedCard, enqueuePrices } from '@/lib/prices/queue';
 import { INITIAL_WORKER_STATE, PriceWorker, type WorkerState } from '@/lib/prices/worker';
@@ -167,13 +167,20 @@ export default defineBackground(() => {
         );
       case 'sale:data':
         return reply(
-          buildSaleData(db).then((data) => {
+          openSale(db, Date.now(), message.filter).then((data) => {
             if (data.pricesQueued) runWorker();
             return data;
           }),
           sendResponse,
           'vente rapide indisponible',
         );
+      case 'sale:page':
+        return reply(Promise.resolve(readSalePage(message.session, message.offset)), sendResponse, 'page indisponible');
+      case 'sale:close':
+        closeSale(message.session);
+        return reply(Promise.resolve(null), sendResponse, 'fermeture impossible');
+      case 'sale:tags':
+        return reply(saleTagOptions(db), sendResponse, 'étiquettes indisponibles');
       case 'sale:listed':
         return reply(recordListing(db, message.sale).then(() => null), sendResponse, 'enregistrement de la vente impossible');
       case 'sale:cancelled':

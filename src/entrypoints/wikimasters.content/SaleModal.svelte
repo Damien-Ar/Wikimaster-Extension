@@ -3,7 +3,8 @@
   import { onMount } from 'svelte';
   import { browser } from 'wxt/browser';
   import { sellRow, type SellButtonState, type SellOptions } from './selling';
-  import type { SaleData, SaleRow } from '@/lib/market/sale';
+  import type { SaleFilter, SaleOpened, SaleRow, SaleSummary, SaleTagOption } from '@/lib/market/sale';
+  import { UNTAGGED } from '@/lib/market/sale';
   import { priceDetail, priceFlags } from '@/lib/prices/display';
   import type { Request, Response } from '@/lib/messages';
 
@@ -19,17 +20,25 @@
     [360, '6 h'],
     [720, '12 h'],
   ];
-  const PAGE_SIZE = 50;
-  const UNTAGGED = '__untagged__';
 
-  let data = $state<SaleData | null>(null);
+  /** Cartes reçues du service worker, page après page (50 à la fois). */
+  let rows = $state<SaleRow[]>([]);
+  let summary = $state<SaleSummary | null>(null);
+  let pricesQueued = $state(0);
+  /** Liste gardée par le service worker, pour lire les pages suivantes. */
+  let session: string | null = null;
+  let loadingMore = false;
   let loadError = $state<string | null>(null);
+  let loading = $state(false);
   let price = $state('10');
   /** Durée par défaut : 1 h (10 min dans le legacy). */
   let duration = $state('60');
+  /** Filtres choisis ; ils ne partent au service worker qu'au clic sur « Charger ». */
   let starredOnly = $state(false);
   let tagFilter = $state('');
-  let shown = $state(PAGE_SIZE);
+  /** Filtres des données affichées. */
+  let applied = $state<SaleFilter>({ tag: '', starredOnly: false });
+  let tagOptions = $state<SaleTagOption[]>([]);
 
   let buttons = $state<Record<string, SellButtonState>>({});
   let confirm = $state<{ row: SaleRow; copy_id: string; stale: string[] } | null>(null);
@@ -40,44 +49,73 @@
     return res.data;
   };
 
+  /** Les données sont lues à la demande : le filtre choisi avant sert à ne lire et n'envoyer que les cartes voulues. */
+  async function load() {
+    if (loading) return;
+    loading = true;
+    loadError = null;
+    const filter: SaleFilter = { tag: tagFilter, starredOnly };
+    try {
+      const d = await send<SaleOpened>({ type: 'sale:data', filter });
+      session = d.session;
+      rows = d.rows;
+      summary = d.summary;
+      pricesQueued = d.pricesQueued;
+      applied = filter;
+    } catch (err) {
+      loadError = err instanceof Error ? err.message : String(err);
+    } finally {
+      loading = false;
+    }
+  }
+
+  /** Page suivante, quand le bas de la liste approche. */
+  async function loadMore() {
+    if (!session || !summary || loadingMore || rows.length >= summary.visible) return;
+    loadingMore = true;
+    const current = session;
+    try {
+      const page = await send<SaleRow[] | null>({ type: 'sale:page', session: current, offset: rows.length });
+      if (current !== session) return;
+      if (page === null) {
+        loadError = 'La liste a expiré : clique sur « Recharger ».';
+        session = null;
+      } else rows.push(...page);
+    } catch (err) {
+      loadError = err instanceof Error ? err.message : String(err);
+    } finally {
+      loadingMore = false;
+    }
+  }
+
   onMount(() => {
-    send<SaleData>({ type: 'sale:data' })
-      .then((d) => (data = d))
+    send<SaleTagOption[]>({ type: 'sale:tags' })
+      .then((options) => (tagOptions = options))
       .catch((err) => (loadError = err instanceof Error ? err.message : String(err)));
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && !confirm && onClose();
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (session) void send({ type: 'sale:close', session }).catch(() => {});
+    };
   });
 
-  const rows = $derived(data?.rows ?? []);
-  const ranked = $derived(rows.filter((r) => r.priced));
-  const rankOf = $derived(new Map(ranked.map((r, i) => [r.card_id, i])));
-  const pricedCount = $derived(ranked.filter((r) => r.average !== null).length);
-  const tags = $derived(
-    [...(data?.tags ?? [])].filter((t) => t.cardCount > 0).sort((a, b) => a.name.localeCompare(b.name, 'fr')),
-  );
-  const filterActive = $derived(starredOnly || tagFilter !== '');
-  const visible = $derived.by(() => {
-    // Sans filtre : le classement. Avec un filtre : toutes les cartes possédées, y compris sans prix.
-    let pool = filterActive ? rows : ranked;
-    if (tagFilter === UNTAGGED) pool = pool.filter((r) => r.tags.length === 0);
-    else if (tagFilter) pool = pool.filter((r) => r.tags.some((t) => t.tag_id === tagFilter));
-    if (starredOnly) pool = pool.filter((r) => r.starred);
-    return pool;
-  });
+  const tags = $derived([...tagOptions].sort((a, b) => a.name.localeCompare(b.name, 'fr')));
+  const filterActive = $derived(applied.starredOnly || applied.tag !== '');
+  /** Filtres changés depuis le dernier chargement. */
+  const filtersChanged = $derived(Boolean(summary) && (tagFilter !== applied.tag || starredOnly !== applied.starredOnly));
+  // La liste arrive déjà filtrée. Sans filtre : le classement ; avec un filtre : toutes les cartes, y compris sans prix.
   const filterCount = $derived.by(() => {
-    if (!filterActive) return '';
-    const unpriced = visible.filter((r) => !r.priced).length;
-    return `${visible.length} carte${visible.length > 1 ? 's' : ''}${unpriced ? ` • ${unpriced} sans prix chargé` : ''}`;
+    if (!filterActive || !summary) return '';
+    const unpriced = summary.visible - summary.ranked;
+    return `${summary.visible} carte${summary.visible > 1 ? 's' : ''}${unpriced > 0 ? ` • ${unpriced} sans prix chargé` : ''}`;
   });
   const saleValid = $derived(Number(price) > 0 && Number(duration) > 0);
 
-  // Le défilement remet la liste en haut et repart des 50 premières à chaque changement de filtre.
+  // Chaque nouveau chargement remet la liste en haut.
   let list: HTMLDivElement | undefined = $state();
   $effect(() => {
-    void starredOnly;
-    void tagFilter;
-    shown = PAGE_SIZE;
+    void summary;
     if (list) list.scrollTop = 0;
   });
 
@@ -86,7 +124,7 @@
     if (!sentinel || !list) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) shown += PAGE_SIZE;
+        if (entries.some((e) => e.isIntersecting)) void loadMore();
       },
       { root: list, rootMargin: '250px 0px', threshold: 0 },
     );
@@ -132,21 +170,25 @@
       <div>
         <h2>Cartes les plus chères</h2>
         <p>
-          {#if data}
-            {ranked.length} cartes avec un prix • {pricedCount} avec un prix moyen{data.pricesQueued
-              ? ` • ${data.pricesQueued} prix en cours de chargement`
+          {#if loading}
+            Chargement…
+          {:else if summary}
+            {summary.ranked} cartes avec un prix • {summary.priced} avec un prix moyen{pricesQueued
+              ? ` • ${pricesQueued} prix en cours de chargement`
               : ''}
           {:else if loadError}
             {loadError}
-          {:else}
+          {:else if loading}
             Chargement…
+          {:else}
+            Choisis les filtres, puis clique sur « Charger ».
           {/if}
         </p>
       </div>
       <button type="button" class="wm-ranking-close" aria-label="Fermer" onclick={onClose}>×</button>
     </div>
 
-    {#if data && ranked.length < rows.length}
+    {#if summary && summary.ranked < summary.all}
       <div class="wm-ranking-cache-notice">
         <strong>Classement partiel</strong>
         <span>
@@ -177,26 +219,34 @@
         <input type="checkbox" bind:checked={starredOnly} />
         <span>★ Favoris uniquement</span>
       </label>
-      <select class="wm-ranking-filter-tag" aria-label="Filtrer par étiquette" bind:value={tagFilter} hidden={!tags.length}>
+      <select class="wm-ranking-filter-tag" aria-label="Filtrer par étiquette" bind:value={tagFilter}>
         <option value="">Toutes les étiquettes</option>
         <option value={UNTAGGED}>Sans étiquette</option>
         {#each tags as tag (tag.tag_id)}
-          <option value={tag.tag_id}>{tag.name} ({tag.cardCount})</option>
+          <option value={tag.tag_id}>{tag.name} ({tag.copies})</option>
         {/each}
       </select>
-      <span class="wm-ranking-filter-count">{filterCount}</span>
+      <button
+        type="button"
+        class={filtersChanged || !summary ? 'wm-tool-button' : 'wm-tool-button wm-secondary-button'}
+        disabled={loading}
+        onclick={() => void load()}
+      >
+        {loading ? 'Chargement…' : summary ? 'Recharger' : 'Charger'}
+      </button>
+      <span class="wm-ranking-filter-count">{filtersChanged ? 'Filtres modifiés : recharge pour les appliquer.' : filterCount}</span>
     </div>
 
     <div class="wm-ranking-list" bind:this={list}>
-      {#if data && !visible.length}
+      {#if summary && !summary.visible}
         <div class="wm-ranking-empty">
-          {rows.length
+          {filterActive
             ? 'Aucune carte ne correspond à ces filtres.'
             : 'Aucune carte dans l’extension : charge la collection depuis la barre, puis réessaie.'}
         </div>
       {/if}
-      {#each visible.slice(0, shown) as row (row.card_id)}
-        {@const rank = rankOf.get(row.card_id)}
+      {#each rows as row (row.card_id)}
+        {@const rank = row.rank ?? undefined}
         {@const button = buttons[row.card_id]}
         {@const flags = row.price && row.average !== null ? priceFlags(row.price, now) : null}
         <div class="wm-ranking-row" class:wm-ranking-row-unowned={button?.unowned}>
@@ -244,7 +294,7 @@
           </button>
         </div>
       {/each}
-      {#if shown < visible.length}
+      {#if summary && rows.length < summary.visible}
         <div class="wm-ranking-sentinel" bind:this={sentinel}></div>
       {/if}
     </div>

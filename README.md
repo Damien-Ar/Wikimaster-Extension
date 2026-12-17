@@ -57,7 +57,7 @@ pause de 2 min sur limite du site. Sans relecture complète, il s’arrête sur 
 ## Vente rapide (« Plus chères »)
 
 Le bouton « Plus chères » de la barre ouvre la fenêtre « Cartes les plus chères » de l’ancienne extension : cartes possédées
-triées par prix moyen (⏳ et rouge comme les badges), filtres favoris / étiquettes, prix et durée communs (1 h par défaut) et un bouton « Mettre en vente » par carte.
+triées par prix moyen (⏳ et rouge comme les badges), filtres favoris / étiquettes (à choisir avant de cliquer sur « Charger », qui ne lit que les cartes voulues), prix et durée communs (1 h par défaut) et un bouton « Mettre en vente » par carte.
 La mise en vente part de la page du site (`POST /api/marketplace`) : exemplaire non favori d’abord, confirmation si seul un favori
 est disponible, nouvel essai avec un autre exemplaire si l’identifiant est périmé. L’exemplaire vendu quitte `copies` (rien d’autre
 n’est enregistré). Les prix manquants passent en file à l’ouverture.

@@ -8,6 +8,7 @@ export type { FamilyTagState, TagCardGroup } from './families/tags';
 export type { WishlistPageOutcome } from './cards/catalog';
 export type { WishlistFamilies, WishlistIntoFamilyResult } from './families/wishlist';
 import type { WishlistFamilyTarget } from './families/wishlist';
+import type { SaleFilter } from './market/sale';
 import type { FamilyTagState } from './families/tags';
 import type { searchMarket } from './families/market';
 export type MarketSearchResponse = Awaited<ReturnType<typeof searchMarket>>;
@@ -35,8 +36,14 @@ export type Request =
   | { type: 'prices:for-cards'; cards: ShownCard[]; enqueue?: boolean }
   /** Réponse : WorkerStatus. */
   | { type: 'prices:status' }
-  /** Données de la vente rapide ; met en file les prix à charger. Réponse : Response<SaleData>. */
-  | { type: 'sale:data' }
+  /** Ouvre la vente rapide : liste filtrée gardée par le service worker, résumé et première page ; met en file les prix à charger. Réponse : Response<SaleOpened>. */
+  | { type: 'sale:data'; filter?: SaleFilter }
+  /** Page suivante de la liste ouverte. Réponse : Response<SaleRow[] | null> (null : liste expirée). */
+  | { type: 'sale:page'; session: string; offset: number }
+  /** Fenêtre fermée : la liste n'est plus gardée. Réponse : Response<null>. */
+  | { type: 'sale:close'; session: string }
+  /** Étiquettes portées par au moins un exemplaire, avec leur nombre. Réponse : Response<SaleTagOption[]>. */
+  | { type: 'sale:tags' }
   /** Une mise en vente a réussi. Réponse : Response<null>. */
   | { type: 'sale:listed'; sale: Parameters<typeof recordListing>[1] }
   /** Mise en vente faite dans l'interface du site. Réponse : Response<boolean> (exemplaire connu). */
