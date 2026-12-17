@@ -7,7 +7,9 @@ Extension Chrome (MV3) pour [wiki-masters.com](https://www.wiki-masters.com/), r
 ```powershell
 npm install          # dépendances (lance aussi `wxt prepare`)
 npm run build        # build de production dans .output/chrome-mv3
-npm run dev          # build en mode dev avec rechargement automatique
+npm run dev          # build en mode dev avec rechargement automatique (configuration Windows)
+npm run dev:windows  # idem : Brave de Windows
+npm run dev:why      # idem avec le Chromium de ce PC (/snap/bin/chromium)
 npm test             # tests Vitest (IndexedDB simulée par fake-indexeddb)
 npm run check        # vérification des types (svelte-check)
 ```
@@ -23,7 +25,10 @@ Ensuite, chaque modification est prise en compte sans passer par `chrome://exten
 
 Le navigateur et son profil sont réglés dans `web-ext.config.ts`. Le profil est gardé dans `.browser-profile/`
 (ignoré par git), donc la connexion à WikiMasters reste active d'une session à l'autre.
-Pour utiliser un autre navigateur Chromium (Chrome, Edge…), changer le chemin `binaries.chrome`.
+`npm run dev:windows` garde cette configuration (Brave, profil `.browser-profile/`). `npm run dev:why` lance le Chromium
+snap de ce PC, avec son profil dans `~/snap/chromium/common/wikimasters-profile` (le snap ne peut pas écrire dans un
+dossier caché du projet). Les chemins viennent de `WM_CHROMIUM_BINARY` et `WM_CHROMIUM_PROFILE`, posées par le script.
+Pour un autre navigateur, changer le chemin dans le script concerné de `package.json`.
 
 ## Charger l'extension dans Chrome (build de production)
 
