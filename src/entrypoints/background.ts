@@ -1,3 +1,4 @@
+import '@/lib/zodConfig';
 import { browser } from 'wxt/browser';
 import { db } from '@/lib/db';
 import { loadCollection } from '@/lib/collection/loadAll';

@@ -1,3 +1,4 @@
+import '@/lib/zodConfig';
 import './style.css';
 import './legacy-styles.css';
 import './legacy-ui.css';
