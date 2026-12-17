@@ -4,9 +4,11 @@ export type { FamilyDetail, FamilySummary } from './families/families';
 export type { PullStats } from './collection/pullStats';
 import type { CatalogQuery, searchCatalog } from './cards/catalog';
 export type CatalogSearchResponse = Awaited<ReturnType<typeof searchCatalog>>;
+export type { FamilyTagState, TagCardGroup } from './families/tags';
 export type { WishlistPageOutcome } from './cards/catalog';
 export type { WishlistFamilies, WishlistIntoFamilyResult } from './families/wishlist';
 import type { WishlistFamilyTarget } from './families/wishlist';
+import type { FamilyTagState } from './families/tags';
 import type { searchMarket } from './families/market';
 export type MarketSearchResponse = Awaited<ReturnType<typeof searchMarket>>;
 import type { recordListing, recordSiteListing } from './market/sale';
@@ -69,6 +71,10 @@ export type Request =
   | { type: 'families:list' }
   /** Réponse : Response<FamilyDetail | null>. */
   | { type: 'families:detail'; family_id: string }
+  /** Étiquettes, lien et écarts d'une famille. Réponse : Response<FamilyTagState | null>. */
+  | { type: 'families:tag-state'; family_id: string }
+  /** Lie la famille à une étiquette, ou retire le lien (null). Réponse : Response<null>. */
+  | { type: 'families:set-tag'; family_id: string; tag_id: string | null }
   /** Cartes manquantes de toutes les familles. Réponse : Response<MissingCardView[]>. */
   | { type: 'families:missing' }
   /** Réponse : Response<Family>. */

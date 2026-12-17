@@ -9,10 +9,19 @@ export type TagApplyResult = { copiesUpdated: number; tagsUpserted: number; tags
  */
 export async function applyTagChanges(db: WikiMasterDB, changes: TagChanges, now: number = Date.now()): Promise<TagApplyResult> {
   let copiesUpdated = 0;
-  await db.transaction('rw', db.copies, db.tags, async () => {
+  let deletedCount = 0;
+  await db.transaction('rw', db.copies, db.tags, db.families, async () => {
     if (changes.upsertTags.length) {
       await db.tags.bulkPut(changes.upsertTags.map((t) => ({ tag_id: t.id, name: t.name, color: t.color, updated_at: now })));
     }
+
+    // Liste complète : une étiquette de la base absente de la liste a été supprimée ailleurs.
+    const deleteTagIds = [...changes.deleteTagIds];
+    if (changes.fullList) {
+      const listed = new Set(changes.upsertTags.map((t) => t.id));
+      for (const id of await db.tags.toCollection().primaryKeys()) if (!listed.has(id) && !deleteTagIds.includes(id)) deleteTagIds.push(id);
+    }
+    deletedCount = deleteTagIds.length;
 
     const byCopy = new Map<string, { add: Set<string>; remove: Set<string>; removeAll: boolean }>();
     const entry = (id: string) => {
@@ -38,13 +47,17 @@ export async function applyTagChanges(db: WikiMasterDB, changes: TagChanges, now
     });
 
     // Étiquette supprimée : elle quitte aussi tous les exemplaires.
-    if (changes.deleteTagIds.length) {
-      const gone = new Set(changes.deleteTagIds);
-      await db.tags.bulkDelete(changes.deleteTagIds);
+    if (deleteTagIds.length) {
+      const gone = new Set(deleteTagIds);
+      await db.tags.bulkDelete(deleteTagIds);
+      // Une famille liée à une étiquette supprimée perd son lien.
+      await db.families.toCollection().modify((family) => {
+        if (family.tag_id && gone.has(family.tag_id)) family.tag_id = null;
+      });
       const touched = new Map(updated.map((c) => [c.copy_id, c]));
       await db.copies
         .where('tags')
-        .anyOf(changes.deleteTagIds)
+        .anyOf(deleteTagIds)
         .each((copy) => {
           const base = touched.get(copy.copy_id) ?? copy;
           touched.set(copy.copy_id, { ...base, tags: base.tags.filter((t) => !gone.has(t)) });
@@ -55,5 +68,5 @@ export async function applyTagChanges(db: WikiMasterDB, changes: TagChanges, now
     await db.copies.bulkPut(updated);
     copiesUpdated = updated.length;
   });
-  return { copiesUpdated, tagsUpserted: changes.upsertTags.length, tagsDeleted: changes.deleteTagIds.length };
+  return { copiesUpdated, tagsUpserted: changes.upsertTags.length, tagsDeleted: deletedCount };
 }

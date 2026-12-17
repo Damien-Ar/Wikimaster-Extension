@@ -166,19 +166,20 @@ export default defineContentScript({
     window.addEventListener('message', (event) => {
       if (event.source !== window || event.origin !== origin || !isTagCopyRequest(event.data)) return;
       const { request_id, op, user_card_id, tag_id } = event.data;
-      const answer = (ok: boolean, error: string | null) => {
-        const message: TagCopyResult = { source: PAGE_MESSAGE_SOURCE, type: 'tag-copy-result', request_id, ok, error };
+      const answer = (status: number | null, error: string | null, retry_after: string | null = null) => {
+        const ok = status !== null && status >= 200 && status < 300;
+        const message: TagCopyResult = { source: PAGE_MESSAGE_SOURCE, type: 'tag-copy-result', request_id, ok, error, status, retry_after };
         window.postMessage(message, origin);
       };
-      if (!supabaseHeaders) return answer(false, 'Session du site pas encore vue : recharge la page puis réessaie.');
+      if (!supabaseHeaders) return answer(null, NO_SUPABASE_SESSION);
       const { url, init } = tagCopyRequestInit(op, user_card_id, tag_id, supabaseHeaders);
       originalFetch(url, init)
         .then(async (res) => {
-          if (res.ok) return answer(true, null);
+          if (res.ok) return answer(res.status, null);
           const body = (await res.json().catch(() => null)) as { message?: string } | null;
-          answer(false, body?.message ?? `Supabase : HTTP ${res.status}`);
+          answer(res.status, body?.message ?? `Supabase : HTTP ${res.status}`, res.headers.get('retry-after'));
         })
-        .catch((err: unknown) => answer(false, err instanceof Error ? err.message : String(err)));
+        .catch((err: unknown) => answer(null, err instanceof Error ? err.message : String(err)));
     });
 
     // Carte ajoutée à la liste de souhaits depuis la fenêtre des familles, avec la session Supabase du site.

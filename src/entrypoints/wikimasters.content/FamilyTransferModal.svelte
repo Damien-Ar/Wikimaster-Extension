@@ -306,6 +306,9 @@
             {plural(result.created, 'famille')} créée{result.created > 1 ? 's' : ''}, {result.overwritten} écrasée{result.overwritten > 1 ? 's' : ''},
             {result.duplicated} dupliquée{result.duplicated > 1 ? 's' : ''}.
           </li>
+          {#if result.tags_skipped.length}
+            <li class="is-warning">Étiquette inconnue ou déjà liée, lien non repris : {result.tags_skipped.join(', ')}.</li>
+          {/if}
         {/if}
         {#if cardsLoad}
           <li>{plural(cardsLoad.loaded.length, 'carte')} chargée{cardsLoad.loaded.length > 1 ? 's' : ''} depuis le site.</li>

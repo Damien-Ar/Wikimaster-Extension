@@ -38,7 +38,6 @@ Rien : toutes les fonctionnalités retenues sont portées.
 Suivis techniques en attente :
 
 - Échange accepté : endpoint pas encore observé.
-- Relier les étiquettes aux familles (`tag_id`), prévu par le schéma.
 
 ## À décider
 

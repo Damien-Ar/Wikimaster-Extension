@@ -136,3 +136,50 @@ describe('report des étiquettes dans la base', () => {
     expect((await db.copies.get('c2'))?.tags).toEqual(['t2']);
   });
 });
+
+describe('liste complète des étiquettes (GET tags)', () => {
+  const LIST = `${TAGS}?select=*&user_id=eq.5d1674d4-7696-4a1c-8931-91853b83f03a&order=name.asc`;
+  let db: WikiMasterDB;
+
+  beforeEach(async () => {
+    db = createDb(`test-${crypto.randomUUID()}`);
+    await db.open();
+  });
+  afterEach(() => db.delete());
+
+  it('ne retient que la lecture filtrée sur le joueur, sans autre restriction', () => {
+    expect(isTagRequest('GET', LIST)).toBe(true);
+    expect(isTagRequest('GET', `${TAGS}?select=*&order=name.asc`)).toBe(false);
+    expect(isTagRequest('GET', `${TAGS}?select=*&user_id=eq.u&id=eq.t1`)).toBe(false);
+    expect(isTagRequest('GET', `${TAGS}?select=*&user_id=eq.u&limit=5`)).toBe(false);
+  });
+
+  it('lit la liste, même vide, et ignore une réponse inattendue', () => {
+    expect(parseTagChanges('GET', LIST, undefined, [{ id: 't1', name: ' Rock ', color: '#f00' }])).toMatchObject({
+      fullList: true,
+      upsertTags: [{ id: 't1', name: 'Rock', color: '#f00' }],
+    });
+    expect(parseTagChanges('GET', LIST, undefined, [])).toMatchObject({ fullList: true, upsertTags: [] });
+    expect(parseTagChanges('GET', LIST, undefined, { message: 'erreur' })).toBeNull();
+  });
+
+  it('met la table à jour et retire une étiquette disparue partout', async () => {
+    await db.tags.bulkPut([
+      { tag_id: 'old', name: 'Vieux', color: null, updated_at: 0 },
+      { tag_id: 't1', name: 'Rock', color: null, updated_at: 0 },
+    ]);
+    await db.copies.put({ copy_id: 'c1', card_id: 'a', rarity: 'R', shiny: false, starred: false, added_at: 0, tags: ['old', 't1'] });
+    await db.families.put({ family_id: 'f', name: 'F', card_ids: [], cover_card_id: null, tag_id: 'old', created_at: 0, updated_at: 0 });
+
+    const result = await applyTagChanges(
+      db,
+      parseTagChanges('GET', LIST, undefined, [{ id: 't1', name: 'Rock n roll', color: null }, { id: 'new', name: 'Nouveau', color: null }])!,
+      NOW,
+    );
+    expect(result).toMatchObject({ tagsUpserted: 2, tagsDeleted: 1 });
+    expect((await db.tags.toArray()).map((t) => t.tag_id).sort()).toEqual(['new', 't1']);
+    expect((await db.tags.get('t1'))!.name).toBe('Rock n roll');
+    expect((await db.copies.get('c1'))!.tags).toEqual(['t1']);
+    expect((await db.families.get('f'))!.tag_id).toBeNull();
+  });
+});

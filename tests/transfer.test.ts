@@ -160,7 +160,7 @@ describe('import en base', () => {
 
   it('crée les familles nouvelles, avec l’id du fichier s’il est libre', async () => {
     const result = await applyImport(db, file([{ id: 'f9', name: 'Neuve', cards: ['b', 'c'], picture: 'b', updated_at: FILE_DATE }, { cards: ['a'] }]), {}, { now: NOW, newId });
-    expect(result).toEqual({ created: 2, overwritten: 0, duplicated: 0, family_ids: ['f9', 'new-1'], missing_card_ids: ['c'] });
+    expect(result).toEqual({ created: 2, overwritten: 0, duplicated: 0, family_ids: ['f9', 'new-1'], missing_card_ids: ['c'], tags_skipped: [] });
     expect(await db.families.get('f9')).toEqual({
       family_id: 'f9',
       name: 'Neuve',

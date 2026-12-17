@@ -7,7 +7,9 @@ import { FAMILY_NAME_MAX } from './families';
 /**
  * Export et import des familles en fichier JSON.
  * Format : un tableau, une entrée par famille :
- *   [{ "id": "<family_id>", "name": "…", "cards": ["<card_id>", …], "picture": "<card_id>" | null, "updated_at": "<ISO 8601>" }]
+ *   [{ "id": "<family_id>", "name": "…", "cards": ["<card_id>", …], "picture": "<card_id>" | null, "updated_at": "<ISO 8601>", "tag": "<tag_id>" }]
+ * tag (étiquette liée) n'est écrit que pour une famille liée. À l'import, un tag inconnu ou déjà lié à une autre
+ * famille n'est pas repris.
  * À l'import, seul cards est obligatoire. Une entrée invalide fait refuser tout le fichier.
  */
 
@@ -18,6 +20,7 @@ export type FamilyFileEntry = {
   cards: string[];
   picture: string | null;
   updated_at: string;
+  tag?: string;
 };
 
 /** Entrée du fichier validée et nettoyée, prête à importer. */
@@ -30,6 +33,8 @@ export type ImportEntry = {
   cover_card_id: string | null;
   /** Date de dernière modification du fichier (ms) ; null si absente ou illisible. */
   updated_at: number | null;
+  /** Étiquette liée dans le fichier ; absent si le fichier n’en a pas. */
+  tag_id?: string;
 };
 
 /** Choix pour une famille du fichier dont l'id existe déjà. */
@@ -59,6 +64,8 @@ export type ImportResult = {
   family_ids: string[];
   /** Cartes des familles importées absentes de la table cards. */
   missing_card_ids: string[];
+  /** Noms des familles importées sans le lien d'étiquette du fichier (inconnue ou déjà liée). */
+  tags_skipped: string[];
 };
 
 /** Taille maximale d'un fichier importé. */
@@ -72,6 +79,7 @@ const entrySchema = z.object({
   cards: z.array(cardId),
   picture: z.string().trim().max(200).nullish(),
   updated_at: z.union([z.string(), z.number()]).nullish(),
+  tag: z.string().trim().max(200).nullish(),
 });
 
 /** Nom par défaut d'une entrée sans nom (position dans le fichier, à partir de 1). */
@@ -123,6 +131,7 @@ export function parseFamilyEntries(value: unknown): ImportEntry[] {
       card_ids,
       cover_card_id: picture && card_ids.includes(picture) ? picture : null,
       updated_at: parseDate(entry.updated_at),
+      ...(entry.tag ? { tag_id: entry.tag } : {}),
     };
   });
 }
@@ -150,6 +159,7 @@ export function exportFamilies(families: readonly Family[], ids?: ReadonlySet<st
       cards: [...f.card_ids],
       picture: f.cover_card_id,
       updated_at: new Date(f.updated_at).toISOString(),
+      ...(f.tag_id ? { tag: f.tag_id } : {}),
     }));
 }
 
@@ -217,8 +227,8 @@ export async function applyImport(
   choices: Readonly<Record<number, ConflictChoice>> = {},
   { now = Date.now(), newId = () => crypto.randomUUID() }: { now?: number; newId?: () => string } = {},
 ): Promise<ImportResult> {
-  const result: ImportResult = { created: 0, overwritten: 0, duplicated: 0, family_ids: [], missing_card_ids: [] };
-  await db.transaction('rw', db.families, db.cards, async () => {
+  const result: ImportResult = { created: 0, overwritten: 0, duplicated: 0, family_ids: [], missing_card_ids: [], tags_skipped: [] };
+  await db.transaction('rw', db.families, db.cards, db.tags, async () => {
     for (const [index, entry] of entries.entries()) {
       const existing = entry.id ? await db.families.get(entry.id) : undefined;
       const updated_at = entry.updated_at ?? now;
@@ -233,6 +243,12 @@ export async function applyImport(
       } else {
         family = { ...content, family_id: entry.id ?? newId(), name: entry.name, created_at: now };
         result.created += 1;
+      }
+      if (entry.tag_id) {
+        const taken = (await db.families.toArray()).some((f) => f.tag_id === entry.tag_id && f.family_id !== family.family_id);
+        // Sinon la famille garde son lien actuel (écrasement) ou reste sans lien.
+        if (!taken && (await db.tags.get(entry.tag_id))) family = { ...family, tag_id: entry.tag_id };
+        else result.tags_skipped.push(family.name);
       }
       await db.families.put(familySchema.parse(family));
       result.family_ids.push(family.family_id);

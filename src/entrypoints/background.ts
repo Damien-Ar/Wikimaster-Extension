@@ -12,6 +12,7 @@ import { knownWikipediaUrls } from '@/lib/cards/wikipedia';
 import { cardFromSupabaseRow } from '@/lib/cards/supabaseCard';
 import { readWishlistPage, searchCatalog } from '@/lib/cards/catalog';
 import { searchMarket } from '@/lib/families/market';
+import { getFamilyTagState, setFamilyTag } from '@/lib/families/tags';
 import {
   addCardsToFamily,
   createFamily,
@@ -269,6 +270,10 @@ export default defineBackground(() => {
           sendResponse,
           'famille indisponible',
         );
+      case 'families:tag-state':
+        return reply(getFamilyTagState(db, message.family_id), sendResponse, 'étiquettes de la famille indisponibles');
+      case 'families:set-tag':
+        return reply(setFamilyTag(db, message.family_id, message.tag_id).then(() => null), sendResponse, 'lien avec l’étiquette impossible');
       case 'families:missing':
         return reply(
           listMissingCards(db, { enqueue: FAMILY_PRICE_PRIORITY.list }).then((data) => {

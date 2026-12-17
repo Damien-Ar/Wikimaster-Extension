@@ -2,9 +2,11 @@
   import { onMount } from 'svelte';
   import type { FamilyCardStatus, FamilyDetail, FamilySummary, MissingCardView } from '@/lib/families/families';
   import type { Family } from '@/lib/db/schemas';
+  import type { FamilyTagState } from '@/lib/messages';
   import AddCardsModal from './AddCardsModal.svelte';
   import FamilyCard from './FamilyCard.svelte';
   import FamilyNameModal from './FamilyNameModal.svelte';
+  import FamilyTagModal from './FamilyTagModal.svelte';
   import FamilyTransferModal from './FamilyTransferModal.svelte';
   import MarketPanel from './MarketPanel.svelte';
   import WishlistSyncModal from './WishlistSyncModal.svelte';
@@ -30,7 +32,8 @@
   let missingAll = $state<MissingCardView[] | null>(null);
   let filter = $state<Filter>('all');
   let shown = $state(CARD_BATCH);
-  let modal = $state<null | 'create' | 'rename' | 'delete' | 'add' | 'transfer' | 'wishlist'>(null);
+  let modal = $state<null | 'create' | 'rename' | 'delete' | 'add' | 'transfer' | 'wishlist' | 'tag-sync' | 'tag-import'>(null);
+  let tagState = $state<FamilyTagState | null>(null);
   let actionError = $state<string | null>(null);
 
   let loadId = 0;
@@ -40,7 +43,9 @@
     try {
       if (target) {
         const found = await send<FamilyDetail | null>({ type: 'families:detail', family_id: target });
+        const tags = await send<FamilyTagState | null>({ type: 'families:tag-state', family_id: target });
         if (id !== loadId) return;
+        tagState = tags;
         detail = found;
         notFound = !found;
       } else {
@@ -77,6 +82,7 @@
       if (next === familyId) return;
       familyId = next;
       detail = null;
+      tagState = null;
       notFound = false;
       editing = false;
       marketMode = false;
@@ -154,6 +160,9 @@
 
   const total = $derived(detail?.cards.length ?? 0);
   const visible = $derived(detail ? (filter === 'all' ? detail.cards : detail.cards.filter((c) => c.status === filter)) : []);
+  const tagged = (list: FamilyTagState['add']) => list.reduce((n, g) => n + g.copy_ids.length, 0);
+  const toTag = $derived(tagState ? tagged(tagState.add) : 0);
+  const toUntag = $derived(tagState ? tagged(tagState.remove) : 0);
   const coverId = $derived(detail?.cover?.card_id ?? null);
 
   $effect(() => {
@@ -289,6 +298,11 @@
         <div class="wm-family-actions">
           {#if editing}
             <button type="button" class="wm-family-primary" onclick={() => (modal = 'add')}>+ Ajouter des cartes</button>
+            {#if tagState?.tag_id}
+              <button type="button" class="wm-family-secondary" onclick={() => (modal = 'tag-import')}>
+                Importer depuis l’étiquette
+              </button>
+            {/if}
             <button type="button" class="wm-family-secondary" onclick={() => (modal = 'rename')}>Renommer</button>
             <button type="button" class="wm-family-secondary" onclick={() => (editing = false)}>Terminer</button>
             <button type="button" class="wm-family-danger" onclick={() => (modal = 'delete')}>Supprimer</button>
@@ -347,6 +361,40 @@
                 ? ` • ${value.pending} prix en cours de chargement`
                 : ' (invendues sur le dernier mois)'}
             </span>
+          {/if}
+        </div>
+      {/if}
+
+      {#if tagState && (editing ? tagState.tags.length : tagState.tag_id)}
+        {@const linked = tagState.tags.find((t) => t.tag_id === tagState?.tag_id)}
+        <div class="wm-family-tag">
+          {#if editing}
+            <label>
+              Étiquette
+              <select
+                value={tagState.tag_id ?? ''}
+                onchange={(event) => {
+                  const tag_id = event.currentTarget.value || null;
+                  void act(() => send({ type: 'families:set-tag', family_id: family.family_id, tag_id }));
+                }}
+              >
+                <option value="">Aucune</option>
+                {#each tagState.tags as tag (tag.tag_id)}
+                  {@const other = tag.family && tag.family.family_id !== family.family_id ? tag.family : null}
+                  <option value={tag.tag_id} disabled={Boolean(other)}>{tag.name}{other ? ` (famille ${other.name})` : ''}</option>
+                {/each}
+              </select>
+            </label>
+          {:else if linked}
+            <span>Étiquette <strong>{linked.name}</strong></span>
+          {/if}
+          {#if tagState.tag_id}
+            {#if toTag + toUntag}
+              <span>{plural(toTag + toUntag, 'écart')} : {toTag} à ajouter, {toUntag} à retirer</span>
+              <button type="button" class="wm-family-secondary" onclick={() => (modal = 'tag-sync')}>Synchroniser l’étiquette</button>
+            {:else}
+              <span>Étiquette à jour</span>
+            {/if}
           {/if}
         </div>
       {/if}
@@ -455,6 +503,14 @@
   <FamilyTransferModal families={families ?? []} onChanged={() => void load()} onClose={() => (modal = null)} />
 {:else if modal === 'wishlist' && familyId === null}
   <WishlistSyncModal onChanged={() => void load()} onClose={() => (modal = null)} />
+{:else if (modal === 'tag-sync' || modal === 'tag-import') && familyId && tagState}
+  <FamilyTagModal
+    mode={modal === 'tag-sync' ? 'sync' : 'import'}
+    familyId={familyId}
+    {tagState}
+    onChanged={() => void load()}
+    onClose={() => (modal = null)}
+  />
 {:else if modal === 'add' && familyId}
   <AddCardsModal familyId={familyId} onChanged={() => void load()} onClose={() => (modal = null)} />
 {/if}

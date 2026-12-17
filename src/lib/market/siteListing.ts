@@ -100,6 +100,8 @@ export type TagChanges = {
   /** Étiquettes créées ou modifiées (lignes renvoyées par PostgREST). */
   upsertTags: { id: string; name: string; color: string | null }[];
   deleteTagIds: string[];
+  /** Liste complète des étiquettes du joueur (lecture GET) : celles de la base qui n'y sont pas ont disparu. */
+  fullList?: boolean;
 };
 
 export type TagsChangedMessage = {
@@ -119,9 +121,24 @@ const restTable = (url: string): { table: string; params: URLSearchParams } | nu
   }
 };
 
-/** L'appel touche aux étiquettes (liens exemplaire ↔ étiquette, ou étiquettes elles-mêmes). */
+/** Paramètres d'une lecture de toute la liste : colonnes, filtre sur le joueur, tri ; rien qui restreigne les lignes. */
+const LIST_PARAMS = new Set(['select', 'user_id', 'order']);
+
+/** GET /rest/v1/tags?select=…&user_id=eq.…&order=… : la liste complète des étiquettes du joueur. */
+export function isTagsListRequest(method: string | undefined, url: string): boolean {
+  if ((method ?? 'GET').toUpperCase() !== 'GET') return false;
+  const target = restTable(url);
+  if (target?.table !== 'tags' || !target.params.get('user_id')?.startsWith('eq.')) return false;
+  return [...target.params.keys()].every((key) => LIST_PARAMS.has(key));
+}
+
+/**
+ * L'appel touche aux étiquettes : écritures sur les liens exemplaire ↔ étiquette ou sur les étiquettes, et lecture
+ * de la liste complète des étiquettes.
+ */
 export function isTagRequest(method: string | undefined, url: string): boolean {
   const m = (method ?? 'GET').toUpperCase();
+  if (isTagsListRequest(m, url)) return true;
   if (m === 'GET' || m === 'HEAD') return false;
   const target = restTable(url);
   return target?.table === 'user_card_tags' || target?.table === 'tags';
@@ -161,7 +178,8 @@ export function filterValues(v: string | null): string[] | null {
  * - POST user_card_tags { user_card_id, tag_id } (ou un tableau) : ajout ;
  * - DELETE user_card_tags?user_card_id=eq.…&tag_id=eq.… : retrait (sans tag_id : toutes) ;
  * - POST / PATCH tags : étiquette créée ou modifiée, si la réponse renvoie la ligne ;
- * - DELETE tags?id=eq.… : étiquette supprimée.
+ * - DELETE tags?id=eq.… : étiquette supprimée ;
+ * - GET tags?user_id=eq.… (sans autre filtre) : liste complète, fullList (réponse tableau seulement).
  */
 export function parseTagChanges(method: string | undefined, url: string, body: unknown, response: unknown): TagChanges | null {
   const target = restTable(url);
@@ -186,7 +204,15 @@ export function parseTagChanges(method: string | undefined, url: string, body: u
       }
     }
   } else if (target.table === 'tags') {
-    if (m === 'POST' || m === 'PATCH') {
+    if (isTagsListRequest(m, url)) {
+      if (!Array.isArray(response)) return null;
+      changes.fullList = true;
+      for (const row of asRows(response)) {
+        const id = str(row.id);
+        const name = typeof row.name === 'string' ? row.name.trim() : null;
+        if (id && name) changes.upsertTags.push({ id, name, color: str(row.color) });
+      }
+    } else if (m === 'POST' || m === 'PATCH') {
       for (const row of asRows(response)) {
         const id = str(row.id);
         const name = typeof row.name === 'string' ? row.name.trim() : null;
@@ -197,7 +223,7 @@ export function parseTagChanges(method: string | undefined, url: string, body: u
     }
   }
 
-  const empty = !changes.add.length && !changes.remove.length && !changes.upsertTags.length && !changes.deleteTagIds.length;
+  const empty = !changes.fullList && !changes.add.length && !changes.remove.length && !changes.upsertTags.length && !changes.deleteTagIds.length;
   return empty ? null : changes;
 }
 
@@ -458,7 +484,7 @@ export type TagCopyRequest = {
   tag_id: string;
 };
 /** Page → extension : résultat de la requête Supabase. */
-export type TagCopyResult = { source: typeof PAGE_MESSAGE_SOURCE; type: 'tag-copy-result'; request_id: string; ok: boolean; error: string | null };
+export type TagCopyResult = { source: typeof PAGE_MESSAGE_SOURCE; type: 'tag-copy-result'; request_id: string; ok: boolean; error: string | null; status: number | null; retry_after: string | null };
 
 export function isTagCopyRequest(data: unknown): data is TagCopyRequest {
   const msg = data as Partial<TagCopyRequest> | null;

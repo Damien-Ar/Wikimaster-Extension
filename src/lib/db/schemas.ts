@@ -103,6 +103,8 @@ export const familySchema = z.object({
   card_ids: z.array(id),
   /** Carte choisie comme image de la famille ; null : première carte possédée avec une image. */
   cover_card_id: id.nullable(),
+  /** Étiquette du site liée à la famille (une seule famille par étiquette) ; absent ou null : aucune. */
+  tag_id: id.nullish(),
   created_at: timestamp,
   updated_at: timestamp,
 });

@@ -2116,3 +2116,22 @@ html.wm-families-route main > :not(#wm-families-page) {
   font: inherit;
   font-size: 11px;
 }
+
+/* Étiquette liée à la famille. */
+.wm-family-tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  font-size: 12px;
+}
+
+.wm-family-tag select {
+  margin-left: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-foreground);
+}
