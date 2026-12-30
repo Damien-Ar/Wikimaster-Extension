@@ -36,6 +36,7 @@ import { closeSale, forgetCard, forgetCopies, openSale, readSalePage, recordList
 import { pricesForShownCards } from '@/lib/prices/lookup';
 import { enqueueInspectedCard, enqueuePrices } from '@/lib/prices/queue';
 import { INITIAL_WORKER_STATE, PriceWorker, type WorkerState } from '@/lib/prices/worker';
+import { parseSettings, readSettings, SETTINGS_KEY } from '@/lib/settings';
 
 const ALARM = 'price-worker';
 const STATE_KEY = 'priceWorker';
@@ -54,6 +55,7 @@ export default defineBackground(() => {
       return { ...INITIAL_WORKER_STATE, ...(stored[STATE_KEY] as Partial<WorkerState> | undefined) };
     },
     saveState: (state) => browser.storage.local.set({ [STATE_KEY]: state }),
+    isDisabled: async () => (await readSettings(browser.storage.local)).pausePrices,
     wakeAt: (when) => void browser.alarms.create(ALARM, { when }),
   });
 
@@ -66,6 +68,12 @@ export default defineBackground(() => {
       .catch((err) => console.error('[WikiMasters] job des prix interrompu', err))
       .finally(() => clearInterval(keepAlive));
   }
+
+  // Chargement des prix réactivé dans le popup : la file reprend tout de suite.
+  browser.storage.onChanged.addListener((changes, area) => {
+    const change = changes[SETTINGS_KEY];
+    if (area === 'local' && change && !parseSettings(change.newValue).pausePrices) runWorker();
+  });
 
   // Reprise après une pause (alarme) ou au réveil du service worker.
   browser.alarms.onAlarm.addListener((alarm) => {

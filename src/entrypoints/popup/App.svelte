@@ -10,7 +10,7 @@
   let now = $state(Date.now());
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
 
-  // Réglages d'affichage : appliqués en direct dans les onglets du site (storage.onChanged).
+  // Réglages : appliqués en direct (storage.onChanged) par les onglets du site et le service worker.
   readSettings(browser.storage.local).then((s) => (settings = s));
   async function setSetting(key: keyof Settings, value: boolean) {
     settings = await updateSettings(browser.storage.local, { [key]: value });
@@ -39,6 +39,7 @@
 
   function workerText(w: WorkerStatus | null): string | null {
     if (!w) return null;
+    if (w.state === 'disabled') return `Chargement des prix coupé. File : ${w.queued}.`;
     if (w.state === 'paused' && w.pausedUntil) {
       const left = Math.max(0, Math.ceil((w.pausedUntil - now) / 1000));
       return `En pause : ${w.pauseReason} Reprise à ${time(w.pausedUntil)} (${left} s). File : ${w.queued}.`;
@@ -76,6 +77,14 @@
     <label title="Réduit la taille des cartes de la collection et de la collection globale.">
       <input type="checkbox" checked={settings.compactMode} onchange={(e) => setSetting('compactMode', e.currentTarget.checked)} />
       Mode compact
+    </label>
+  </fieldset>
+
+  <fieldset class="settings">
+    <legend>Prix</legend>
+    <label title="Aucune demande de prix n’est envoyée au site. La file est gardée et reprend quand la case est décochée.">
+      <input type="checkbox" checked={settings.pausePrices} onchange={(e) => setSetting('pausePrices', e.currentTarget.checked)} />
+      Ne pas charger les prix
     </label>
   </fieldset>
 

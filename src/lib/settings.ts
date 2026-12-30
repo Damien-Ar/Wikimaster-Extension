@@ -1,19 +1,21 @@
 import { z } from 'zod';
 
 /**
- * Réglages d'affichage du joueur, dans chrome.storage.local (pas dans la base : ce ne sont pas des données métier).
+ * Réglages du joueur, dans chrome.storage.local (pas dans la base : ce ne sont pas des données métier).
  * - hideCardStats : masque l'attaque et la défense des cartes et de leur fiche (legacy n° 25).
  * - compactMode : réduit les cartes de /collection et /global-collection (legacy n° 26).
+ * - pausePrices : coupe le job qui charge les prix (la file se remplit toujours, les badges ne changent pas).
  */
 export const SETTINGS_KEY = 'displaySettings';
 
 export const SettingsSchema = z.object({
   hideCardStats: z.boolean().catch(false),
   compactMode: z.boolean().catch(false),
+  pausePrices: z.boolean().catch(false),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
-export const DEFAULT_SETTINGS: Settings = { hideCardStats: false, compactMode: false };
+export const DEFAULT_SETTINGS: Settings = { hideCardStats: false, compactMode: false, pausePrices: false };
 
 /** Valeur stockée, complétée ou corrigée : un champ absent ou invalide prend sa valeur par défaut. */
 export function parseSettings(raw: unknown): Settings {

@@ -29,6 +29,8 @@ export type WorkerDeps = {
   db: WikiMasterDB;
   loadState: () => Promise<WorkerState>;
   saveState: (state: WorkerState) => Promise<void>;
+  /** Vrai : chargement coupé par le joueur, aucune requête ne part (la file est gardée). */
+  isDisabled?: () => Promise<boolean>;
   /** Programme un réveil (alarme) pour reprendre après une pause. */
   wakeAt: (when: number) => void;
   fetchImpl?: FetchLike;
@@ -38,7 +40,7 @@ export type WorkerDeps = {
 };
 
 export type WorkerStatus = {
-  state: 'idle' | 'running' | 'paused';
+  state: 'idle' | 'running' | 'paused' | 'disabled';
   queued: number;
   pausedUntil: number | null;
   pauseReason: string | null;
@@ -78,7 +80,8 @@ export class PriceWorker {
 
   async status(): Promise<WorkerStatus> {
     const { db } = this.deps;
-    const [state, queued, first] = await Promise.all([
+    const [disabled, state, queued, first] = await Promise.all([
+      this.deps.isDisabled?.() ?? false,
       this.deps.loadState(),
       db.price_queue.count(),
       db.price_queue.orderBy('[priority+enqueued_at]').limit(NEXT_SHOWN).toArray(),
@@ -86,7 +89,7 @@ export class PriceWorker {
     const cards = await db.cards.bulkGet(first.map((q) => q.card_id));
     const paused = state.pausedUntil !== null && state.pausedUntil > this.now();
     return {
-      state: paused ? 'paused' : this.running ? 'running' : 'idle',
+      state: disabled ? 'disabled' : paused ? 'paused' : this.running ? 'running' : 'idle',
       queued,
       pausedUntil: paused ? state.pausedUntil : null,
       pauseReason: paused ? state.pauseReason : null,
@@ -109,6 +112,8 @@ export class PriceWorker {
       const gap = PRICE_GAP_MIN_MS + this.random() * (PRICE_GAP_MAX_MS - PRICE_GAP_MIN_MS);
       const wait = state.lastRequestAt + gap - this.now();
       if (wait > 0) await this.sleep(wait);
+      // Vérifié juste avant la requête : la case peut avoir été cochée pendant l'attente.
+      if (await this.deps.isDisabled?.()) return;
 
       // Une seule requête sert toutes les raretés en file pour cette carte.
       const sameCard = await db.price_queue.where('card_id').equals(item.card_id).toArray();

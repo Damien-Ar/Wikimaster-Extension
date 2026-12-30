@@ -174,9 +174,10 @@ describe('job des prix', () => {
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-  const makeWorker = (respond: (url: string) => Response) =>
+  const makeWorker = (respond: (url: string) => Response, isDisabled?: () => Promise<boolean>) =>
     new PriceWorker({
       db,
+      isDisabled,
       loadState: async () => ({ ...state }),
       saveState: async (s) => {
         state = { ...s };
@@ -206,6 +207,21 @@ describe('job des prix', () => {
 
   afterEach(async () => {
     await db.delete();
+  });
+
+  it('coupé : aucune requête, la file est gardée, puis reprend', async () => {
+    await enqueuePrices(db, [{ card_id: 'card-a', rarity: 'C' }], PRIORITY.visible, { now: NOW });
+    let disabled = true;
+    const worker = makeWorker(() => json({ by_rarity: {} }), async () => disabled);
+
+    await worker.kick();
+    expect(urls).toEqual([]);
+    expect(await worker.status()).toMatchObject({ state: 'disabled', queued: 1 });
+
+    disabled = false;
+    await worker.kick();
+    expect(urls).toHaveLength(1);
+    expect(await db.price_queue.count()).toBe(0);
   });
 
   it('dépile par priorité, une requête par carte, 4 s entre deux', async () => {

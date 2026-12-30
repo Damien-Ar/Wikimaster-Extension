@@ -52,7 +52,7 @@ La logique est dans `src/lib/` (sans dépendance au navigateur, donc testable) :
 ### Règle de stockage
 
 IndexedDB ne contient que des données métier (cartes, exemplaires, prix, étiquettes, familles, tirages).
-L'état technique des jobs vit dans `chrome.storage.local` : `priceWorker` (pause, dernière requête), `collectionLastLoads` (dernier chargement réussi par rareté) et `displaySettings` (réglages d'affichage).
+L'état technique des jobs vit dans `chrome.storage.local` : `priceWorker` (pause, dernière requête), `collectionLastLoads` (dernier chargement réussi par rareté) et `displaySettings` (réglages du popup : affichage, et `pausePrices`, qui coupe le job des prix ; la file est gardée).
 
 ### Clone de la collection
 

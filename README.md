@@ -113,6 +113,12 @@ du legacy sous le titre ; si le site n’a pas fait l’appel, l’extension lit
 Sur toutes les pages du site, chaque carte reçoit en haut à droite le bouton « W » de l’ancienne extension, qui ouvre l’article
 dans un nouvel onglet sans ouvrir la carte. Le lien vient de `cards.wikipedia_url` quand la carte est connue, sinon du titre.
 
+## Couper le chargement des prix
+
+Section « Prix » du popup, case « Ne pas charger les prix » (utile avec une version de test dont les prix ne sont pas à jour) :
+le job des prix n’envoie plus aucune requête. Les badges ne changent pas, la file continue de se remplir et reprend dès que la case
+est décochée.
+
 ## Masquer ATK / DEF et mode compact
 
 Section « Affichage » du popup, réglages gardés dans `chrome.storage.local` (`displaySettings`) et appliqués tout de suite dans les onglets ouverts.
