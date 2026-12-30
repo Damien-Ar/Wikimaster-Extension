@@ -1,7 +1,7 @@
 <script lang="ts">
   import { parseUserIdFromCookies } from '@/lib/api/user';
   import type { FamilyCardView } from '@/lib/families/families';
-  import { offerStatus, type MarketOffer, type OfferStatus } from '@/lib/families/market';
+  import { isTooExpensive, offerStatus, type MarketOffer, type OfferStatus } from '@/lib/families/market';
   import { badgeView } from '@/lib/prices/display';
   import { availableFriends, missingGroup, unwillingFriends, type MissingGroup } from '@/lib/friends/friends';
   import FriendList from './FriendList.svelte';
@@ -29,9 +29,20 @@
   const searched = $derived(missing.filter((c) => market.cards[c.card.card_id]?.searchedAt || market.cards[c.card.card_id]?.loading).length);
   const available = $derived(missing.filter((c) => market.cards[c.card.card_id]?.offers.length).length);
 
+  /** Annonces de la carte : dans le prix maximum, et au-dessus (repliées). */
+  function splitOffers(view: MissingView) {
+    const visible: MarketOffer[] = [];
+    const expensive: MarketOffer[] = [];
+    for (const offer of market.cards[view.card.card_id]?.offers ?? []) {
+      (isTooExpensive(offer, view.max_price, statusOf(offer)) ? expensive : visible).push(offer);
+    }
+    return { visible, expensive };
+  }
+
   const GROUPS: { key: MissingGroup; title: string }[] = [
     { key: 'market', title: 'Trouvées sur le marché' },
     { key: 'friends', title: 'Trouvées chez des amis' },
+    { key: 'expensive', title: 'Trop chères' },
     { key: 'none', title: 'Ni chez un ami, ni sur le marché' },
   ];
   /** Catégories non vides, cartes par ordre alphabétique. */
@@ -39,7 +50,10 @@
     const sorted = [...missing].sort((a, b) => a.card.name.localeCompare(b.card.name, 'fr', { sensitivity: 'base' }));
     return GROUPS.map((group) => ({
       ...group,
-      cards: sorted.filter((c) => missingGroup(c.friends, market.cards[c.card.card_id]?.offers.length ?? 0) === group.key),
+      cards: sorted.filter((c) => {
+        const { visible, expensive } = splitOffers(c);
+        return missingGroup(c.friends, visible.length, expensive.length) === group.key;
+      }),
     })).filter((group) => group.cards.length);
   });
 
@@ -125,7 +139,9 @@
       {@const card = view.card}
       {@const state = market.cards[card.card_id] ?? emptyCardMarket()}
       <!-- Mes enchères d'abord : jamais cachées sous « Voir autres annonces ». -->
-      {@const offers = [...state.offers].sort((a, b) => Number(!!statusOf(b)) - Number(!!statusOf(a)) || byEnd(a, b))}
+      {@const split = splitOffers(view)}
+      {@const offers = split.visible.sort((a, b) => Number(!!statusOf(b)) - Number(!!statusOf(a)) || byEnd(a, b))}
+      {@const expensive = split.expensive.sort(byEnd)}
       {@const joined = offers.some(statusOf)}
       {@const badge = badgeView({ card_id: card.card_id, price: view.price, pending: view.pending }, Date.now())}
       {@const askable = availableFriends(view.friends)}
@@ -147,8 +163,8 @@
                 : state.error
                   ? 'Erreur de recherche'
                   : state.searchedAt
-                    ? offers.length
-                      ? `${plural(offers.length, 'annonce')} trouvée${offers.length > 1 ? 's' : ''}`
+                    ? state.offers.length
+                      ? `${plural(state.offers.length, 'annonce')} trouvée${state.offers.length > 1 ? 's' : ''}`
                       : 'Aucune annonce'
                     : 'Pas encore recherchée'}
             </span>
@@ -174,7 +190,7 @@
         {/if}
         {#if state.error}
           <div class="wm-family-market-card-status is-error">Impossible de vérifier cette carte : {state.error}</div>
-        {:else if state.searchedAt && !state.loading && !offers.length}
+        {:else if state.searchedAt && !state.loading && !state.offers.length}
           <div class="wm-family-market-card-status">Aucune annonce active trouvée pour cette carte.</div>
         {:else if offers.length}
           <div class="wm-family-market-offers">
@@ -193,6 +209,16 @@
               </details>
             {/if}
           </div>
+        {/if}
+        {#if expensive.length && view.max_price !== null}
+          <details class="wm-family-market-more wm-family-market-expensive">
+            <summary>{plural(expensive.length, 'offre')} au-dessus de {number.format(view.max_price)} W</summary>
+            <div>
+              {#each expensive as offer (offer.auction_id)}
+                {@render offerLink(offer)}
+              {/each}
+            </div>
+          </details>
         {/if}
         {#if unwilling.length}
           <div class="wm-family-market-unwilling">

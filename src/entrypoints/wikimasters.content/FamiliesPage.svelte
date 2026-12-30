@@ -369,6 +369,34 @@
         </div>
       {/if}
 
+      {#if editing || family.max_price}
+        <div class="wm-family-max-price">
+          {#if editing}
+            <label title="Sur le marché, les annonces dont le prix actuel dépasse ce montant sont repliées. Vide : sans limite.">
+              Prix maximum
+              <input
+                type="number"
+                min="1"
+                step="1"
+                placeholder="sans limite"
+                value={family.max_price ?? ''}
+                onchange={(event) => {
+                  const value = Math.floor(Number(event.currentTarget.value));
+                  const max_price = value >= 1 ? value : null;
+                  event.currentTarget.value = String(max_price ?? '');
+                  void act(() => send({ type: 'families:set-max-price', family_id: family.family_id, max_price }));
+                }}
+              />
+              W
+            </label>
+          {:else if family.max_price}
+            <span title="Sur le marché, les annonces dont le prix actuel dépasse ce montant sont repliées.">
+              Prix maximum <strong>{formatW(family.max_price)}</strong>
+            </span>
+          {/if}
+        </div>
+      {/if}
+
       {#if tagState && (editing ? tagState.tags.length : tagState.tag_id)}
         {@const linked = tagState.tags.find((t) => t.tag_id === tagState?.tag_id)}
         <div class="wm-family-tag">

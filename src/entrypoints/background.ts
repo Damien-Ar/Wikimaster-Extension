@@ -26,6 +26,7 @@ import {
   removeCardFromFamily,
   renameFamily,
   setFamilyCover,
+  setFamilyMaxPrice,
 } from '@/lib/families/families';
 import { applyImport, exportFromDb, parseFamilyFile, previewImport, saveCardRows, unknownFamilyCards } from '@/lib/families/transfer';
 import { loadWishlistIntoFamily, wishlistFamilies } from '@/lib/families/wishlist';
@@ -325,6 +326,8 @@ export default defineBackground(() => {
         return reply(removeCardFromFamily(db, message.family_id, message.card_id), sendResponse, 'retrait de la carte impossible');
       case 'families:set-cover':
         return reply(setFamilyCover(db, message.family_id, message.card_id).then(() => null), sendResponse, 'choix de l’image impossible');
+      case 'families:set-max-price':
+        return reply(setFamilyMaxPrice(db, message.family_id, message.max_price).then(() => null), sendResponse, 'réglage du prix maximum impossible');
       case 'families:export':
         return reply(exportFromDb(db, message.family_ids), sendResponse, 'export des familles impossible');
       case 'families:import-preview':

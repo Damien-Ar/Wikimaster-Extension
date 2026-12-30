@@ -137,13 +137,15 @@ export const availableFriends = (friends: readonly FriendView[]) => friends.filt
 /** Amis qui ne veulent pas échanger la carte (refus ou « non échangeable »). */
 export const unwillingFriends = (friends: readonly FriendView[]) => friends.filter((f) => f.mark !== null);
 
-export type MissingGroup = 'market' | 'friends' | 'none';
+export type MissingGroup = 'market' | 'friends' | 'expensive' | 'none';
 
 /**
  * Catégorie d'une carte manquante dans le panneau du marché. Une carte n'en a qu'une : un ami disponible passe avant
- * les annonces ; un ami marqué ne compte pas. « none » comprend les cartes pas encore recherchées.
+ * les annonces ; un ami marqué ne compte pas. visible : annonces dans le prix maximum (ou où le joueur participe) ;
+ * expensive : annonces repliées. « none » comprend les cartes pas encore recherchées.
  */
-export function missingGroup(friends: readonly FriendView[], offers: number): MissingGroup {
+export function missingGroup(friends: readonly FriendView[], visible: number, expensive = 0): MissingGroup {
   if (availableFriends(friends).length) return 'friends';
-  return offers ? 'market' : 'none';
+  if (visible) return 'market';
+  return expensive ? 'expensive' : 'none';
 }

@@ -62,6 +62,8 @@ export type FamilyCardView = {
   pending: boolean;
   /** Amis qui possèdent la carte (cartes manquantes seulement). */
   friends: FriendView[];
+  /** Prix maximum appliqué à la carte sur le marché ; null : sans limite. */
+  max_price: number | null;
 };
 
 export type FamilyDetail = {
@@ -225,6 +227,7 @@ export async function getFamilyDetail(
       price: prices.price.get(priceKey(card)) ?? null,
       pending: prices.pending.has(priceKey(card)),
       friends: friends.get(card.card_id) ?? [],
+      max_price: family.max_price ?? null,
     }))
     .sort((a, b) => byName(a.card, b.card));
   const count = (s: FamilyCardStatus) => views.filter((v) => v.status === s).length;
@@ -250,12 +253,17 @@ export async function listMissingCards(
   const allIds = families.flatMap((f) => f.card_ids);
   const [cards, own] = await Promise.all([cardsById(db, allIds), ownership(db, allIds)]);
   const owners = new Map<string, { family_id: string; name: string }[]>();
+  /** Le plus élevé des maximums des familles de la carte ; null dès que l'une n'en a pas. */
+  const limits = new Map<string, number | null>();
   for (const family of families) {
     for (const id of new Set(family.card_ids)) {
       if (!cards.has(id) || statusOf(id, own) !== 'missing') continue;
       const list = owners.get(id) ?? [];
       list.push({ family_id: family.family_id, name: family.name });
       owners.set(id, list);
+      const limit = family.max_price ?? null;
+      const previous = limits.get(id);
+      limits.set(id, previous === null || limit === null ? null : Math.max(previous ?? 0, limit));
     }
   }
   const missing = [...owners.keys()].map((id) => cards.get(id) as Card);
@@ -271,6 +279,7 @@ export async function listMissingCards(
       pending: prices.pending.has(priceKey(card)),
       friends: friends.get(card.card_id) ?? [],
       families: owners.get(card.card_id) ?? [],
+      max_price: limits.get(card.card_id) ?? null,
     }))
     .sort((a, b) => byName(a.card, b.card));
 }
@@ -339,6 +348,13 @@ export function removeCardFromFamily(db: WikiMasterDB, familyId: string, cardId:
     family.card_ids = family.card_ids.filter((id) => id !== cardId);
     if (family.cover_card_id === cardId) family.cover_card_id = null;
     return family.card_ids.length !== before;
+  });
+}
+
+/** Prix maximum de la famille (entier, au moins 1) ; null : sans limite. */
+export async function setFamilyMaxPrice(db: WikiMasterDB, familyId: string, maxPrice: number | null, now = Date.now()): Promise<void> {
+  await modifyFamily(db, familyId, now, (family) => {
+    family.max_price = maxPrice;
   });
 }
 

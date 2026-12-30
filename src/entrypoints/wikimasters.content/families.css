@@ -2228,6 +2228,21 @@ html.wm-families-route main > :not(#wm-families-page) {
 }
 
 /* Étiquette liée à la famille. */
+.wm-family-max-price {
+  margin: 0 0 14px;
+  font-size: 12px;
+}
+
+.wm-family-max-price input {
+  width: 110px;
+  margin: 0 4px 0 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-foreground);
+}
+
 .wm-family-tag {
   display: flex;
   flex-wrap: wrap;

@@ -7,9 +7,10 @@ import { FAMILY_NAME_MAX } from './families';
 /**
  * Export et import des familles en fichier JSON.
  * Format : un tableau, une entrée par famille :
- *   [{ "id": "<family_id>", "name": "…", "cards": ["<card_id>", …], "picture": "<card_id>" | null, "updated_at": "<ISO 8601>", "tag": "<tag_id>" }]
+ *   [{ "id": "<family_id>", "name": "…", "cards": ["<card_id>", …], "picture": "<card_id>" | null, "updated_at": "<ISO 8601>", "tag": "<tag_id>", "max_price": <entier> }]
  * tag (étiquette liée) n'est écrit que pour une famille liée. À l'import, un tag inconnu ou déjà lié à une autre
  * famille n'est pas repris.
+ * max_price (prix maximum) n'est écrit que s'il est réglé ; absent à l'import : sans limite, même en écrasant.
  * À l'import, seul cards est obligatoire. Une entrée invalide fait refuser tout le fichier.
  */
 
@@ -21,6 +22,7 @@ export type FamilyFileEntry = {
   picture: string | null;
   updated_at: string;
   tag?: string;
+  max_price?: number;
 };
 
 /** Entrée du fichier validée et nettoyée, prête à importer. */
@@ -35,6 +37,8 @@ export type ImportEntry = {
   updated_at: number | null;
   /** Étiquette liée dans le fichier ; absent si le fichier n’en a pas. */
   tag_id?: string;
+  /** Prix maximum ; absent : sans limite. */
+  max_price?: number;
 };
 
 /** Choix pour une famille du fichier dont l'id existe déjà. */
@@ -80,6 +84,7 @@ const entrySchema = z.object({
   picture: z.string().trim().max(200).nullish(),
   updated_at: z.union([z.string(), z.number()]).nullish(),
   tag: z.string().trim().max(200).nullish(),
+  max_price: z.number().int().positive().nullish(),
 });
 
 /** Nom par défaut d'une entrée sans nom (position dans le fichier, à partir de 1). */
@@ -132,6 +137,7 @@ export function parseFamilyEntries(value: unknown): ImportEntry[] {
       cover_card_id: picture && card_ids.includes(picture) ? picture : null,
       updated_at: parseDate(entry.updated_at),
       ...(entry.tag ? { tag_id: entry.tag } : {}),
+      ...(entry.max_price ? { max_price: entry.max_price } : {}),
     };
   });
 }
@@ -160,6 +166,7 @@ export function exportFamilies(families: readonly Family[], ids?: ReadonlySet<st
       picture: f.cover_card_id,
       updated_at: new Date(f.updated_at).toISOString(),
       ...(f.tag_id ? { tag: f.tag_id } : {}),
+      ...(f.max_price ? { max_price: f.max_price } : {}),
     }));
 }
 
@@ -232,7 +239,7 @@ export async function applyImport(
     for (const [index, entry] of entries.entries()) {
       const existing = entry.id ? await db.families.get(entry.id) : undefined;
       const updated_at = entry.updated_at ?? now;
-      const content = { card_ids: entry.card_ids, cover_card_id: entry.cover_card_id, updated_at };
+      const content = { card_ids: entry.card_ids, cover_card_id: entry.cover_card_id, max_price: entry.max_price, updated_at };
       let family: Family;
       if (existing && choices[index] === 'overwrite') {
         family = { ...existing, ...content, name: entry.name };

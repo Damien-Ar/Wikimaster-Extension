@@ -97,6 +97,8 @@ export type Request =
   | { type: 'families:remove-card'; family_id: string; card_id: string }
   /** card_id null : image automatique. Réponse : Response<null>. */
   | { type: 'families:set-cover'; family_id: string; card_id: string | null }
+  /** max_price null : sans limite. Réponse : Response<null>. */
+  | { type: 'families:set-max-price'; family_id: string; max_price: number | null }
   /** Familles choisies, au format du fichier d'export. Réponse : Response<FamilyFileEntry[]>. */
   | { type: 'families:export'; family_ids: string[] }
   /** Contenu d'un fichier à importer : validation, conflits, cartes inconnues. Rien n'est écrit. Réponse : Response<ImportPreview>. */

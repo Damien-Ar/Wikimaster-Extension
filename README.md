@@ -168,6 +168,14 @@ sont dans aucune famille dans une famille existante (liste déroulante, nom et i
 Code : `src/lib/families/wishlist.ts`, `src/lib/api/user.ts`, `WishlistSyncModal.svelte`, `wishlistAdd.ts`.
 Logique dans `src/lib/families/families.ts` et `src/lib/families/market.ts`.
 
+### Prix maximum
+
+Champ « Prix maximum » en haut d’une famille, en mode édition (vide : sans limite) ; hors édition, le montant est seulement affiché
+s’il existe. Sur le marché des manquantes, les annonces dont le prix actuel
+le dépasse sont repliées (« N offres au-dessus de … W »), sauf celles où tu as déjà misé et celles au prix illisible. Une carte qui
+n’a que des annonces repliées, et aucun ami disponible, est rangée dans « Trop chères ». Sur l’accueil, une carte de plusieurs
+familles prend le maximum le plus élevé, ou aucune limite si l’une n’en a pas.
+
 ### Cartes des amis
 
 Sous chaque carte manquante d’une famille (hors mode édition), les amis qui la possèdent, avec pour chacun « L’a »,
@@ -188,9 +196,10 @@ une case par famille (toutes cochées, « Tout cocher / Tout décocher »), « T
 `wikimasters-familles-AAAA-MM-JJ.json`, et « Importer un fichier » lit un fichier du même format :
 
 ```json
-[{ "id": "<family_id>", "name": "…", "cards": ["<card_id>", "…"], "picture": "<card_id>", "updated_at": "2026-12-08T10:00:00.000Z" }]
+[{ "id": "<family_id>", "name": "…", "cards": ["<card_id>", "…"], "picture": "<card_id>", "updated_at": "2026-12-08T10:00:00.000Z", "max_price": 500 }]
 ```
 
+`max_price` n’est écrit que s’il est réglé ; absent, la famille importée est sans limite (un écrasement efface le maximum actuel).
 Seul `cards` est obligatoire ; une entrée invalide fait refuser tout le fichier (le message donne son numéro). Une famille dont
 l’id existe déjà se choisit **Écraser** ou **Dupliquer** (dupliquer par défaut), avec nom, nombre de cartes et date des deux versions.
 Les cartes inconnues de l’extension sont lues sur Supabase par lots de 50 (`id=in.(…)`), avec la session du site ; si la page

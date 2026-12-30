@@ -105,6 +105,8 @@ export const familySchema = z.object({
   cover_card_id: id.nullable(),
   /** Étiquette du site liée à la famille (une seule famille par étiquette) ; absent ou null : aucune. */
   tag_id: id.nullish(),
+  /** Prix au-delà duquel les annonces du marché sont repliées ; absent ou null : sans limite. */
+  max_price: z.number().int().positive().nullish(),
   created_at: timestamp,
   updated_at: timestamp,
 });

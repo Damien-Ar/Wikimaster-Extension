@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readWishlistPage } from '../src/lib/cards/catalog';
-import { createFamily, addCardsToFamily, getFamilyDetail, listMissingCards } from '../src/lib/families/families';
+import { createFamily, addCardsToFamily, getFamilyDetail, listMissingCards, setFamilyMaxPrice } from '../src/lib/families/families';
+import { isTooExpensive } from '../src/lib/families/market';
+import { applyImport, exportFromDb, parseFamilyFile } from '../src/lib/families/transfer';
 import { createDb, type WikiMasterDB } from '../src/lib/db/db';
 import { friendsByCard, missingGroup, parseFriendOwners, recordFriendOwners, recordRefusals, setFriendMark } from '../src/lib/friends/friends';
 import { parseTrades } from '../src/lib/trades/trades';
@@ -86,6 +88,9 @@ describe('catégories du marché', () => {
     expect(missingGroup([view('refused')], 3)).toBe('market');
     expect(missingGroup([view('unavailable')], 0)).toBe('none');
     expect(missingGroup([], 0)).toBe('none');
+    expect(missingGroup([], 0, 2)).toBe('expensive');
+    expect(missingGroup([], 1, 2)).toBe('market');
+    expect(missingGroup([view(null)], 0, 2)).toBe('friends');
   });
 });
 
@@ -108,5 +113,37 @@ describe('de la liste de souhaits à la famille', () => {
     const detail = await getFamilyDetail(db, family.family_id);
     expect(detail?.cards[0]?.friends.map((f) => f.username)).toEqual(['ami-1', 'ami-2']);
     expect((await listMissingCards(db))[0]?.friends).toHaveLength(2);
+  });
+});
+
+describe('prix maximum', () => {
+  it('replie au-dessus du maximum, sauf enchère du joueur ou prix inconnu', () => {
+    expect(isTooExpensive({ price: 501 }, 500, null)).toBe(true);
+    expect(isTooExpensive({ price: 500 }, 500, null)).toBe(false);
+    expect(isTooExpensive({ price: 900 }, 500, 'outbid')).toBe(false);
+    expect(isTooExpensive({ price: null }, 500, null)).toBe(false);
+    expect(isTooExpensive({ price: 900 }, null, null)).toBe(false);
+  });
+
+  it('prend le maximum le plus élevé entre familles, ou aucun si l’une n’en a pas', async () => {
+    await db.cards.bulkPut(['a', 'b'].map((card_id) => ({ card_id, name: card_id, rarity: 'C' as const, image_url: null, hide_image: false, wikipedia_url: null, category: null, atk: null, def: null, updated_at: 0 })));
+    const [x, y, z] = [await createFamily(db, 'X'), await createFamily(db, 'Y'), await createFamily(db, 'Z')];
+    await addCardsToFamily(db, x.family_id, ['a', 'b']);
+    await addCardsToFamily(db, y.family_id, ['a', 'b']);
+    await addCardsToFamily(db, z.family_id, ['b']);
+    await setFamilyMaxPrice(db, x.family_id, 100);
+    await setFamilyMaxPrice(db, y.family_id, 300);
+    expect((await listMissingCards(db)).map((c) => c.max_price)).toEqual([300, null]);
+    expect((await getFamilyDetail(db, x.family_id))?.cards[0]?.max_price).toBe(100);
+  });
+
+  it('suit l’export ; absent à l’import, il est effacé en écrasant', async () => {
+    const family = await createFamily(db, 'X');
+    await setFamilyMaxPrice(db, family.family_id, 250);
+    const [entry] = await exportFromDb(db, [family.family_id]);
+    expect(entry?.max_price).toBe(250);
+    expect(parseFamilyFile(JSON.stringify([entry]))[0]?.max_price).toBe(250);
+    await applyImport(db, parseFamilyFile(JSON.stringify([{ id: family.family_id, cards: [] }])), { 0: 'overwrite' });
+    expect((await db.families.get(family.family_id))?.max_price ?? null).toBeNull();
   });
 });

@@ -184,3 +184,11 @@ export async function searchMarket(
   await recordAuctions(db, json, { inspect: false, now });
   return parseMarketOffers(json);
 }
+
+/**
+ * Annonce repliée : prix actuel strictement au-dessus du maximum. Restent visibles celles où le joueur participe
+ * et celles dont le prix n'est pas connu.
+ */
+export function isTooExpensive(offer: Pick<MarketOffer, 'price'>, maxPrice: number | null, status: OfferStatus): boolean {
+  return maxPrice !== null && status === null && offer.price !== null && offer.price > maxPrice;
+}
