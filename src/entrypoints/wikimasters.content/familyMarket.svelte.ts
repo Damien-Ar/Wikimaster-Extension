@@ -78,6 +78,8 @@ export async function searchAllMissing(missing: readonly { card_id: string; name
   const wanted = new Set(missing.map((c) => c.card_id));
   const found = new Map<string, Map<string, MarketOffer>>();
   const covered = new Set<string>();
+  // Les anciens résultats sont retirés d'emblée : une enchère terminée ne doit pas rester affichée.
+  for (const id of wanted) delete market.cards[id];
   market.running = true;
   market.error = null;
   market.progress = `Recherche 0/${plan.length}…`;
@@ -109,7 +111,7 @@ export async function searchAllMissing(missing: readonly { card_id: string; name
 export async function searchOneCard(card: { card_id: string; name: string }) {
   const previous = market.cards[card.card_id] ?? emptyCardMarket();
   if (previous.loading) return;
-  market.cards[card.card_id] = { ...previous, loading: true, error: null };
+  market.cards[card.card_id] = { ...emptyCardMarket(), loading: true };
   const offers = new Map<string, MarketOffer>();
   try {
     await refreshMyBids();
@@ -119,6 +121,6 @@ export async function searchOneCard(card: { card_id: string; name: string }) {
     }
     setOffers(card.card_id, offers.values(), Date.now());
   } catch (err) {
-    market.cards[card.card_id] = { ...previous, loading: false, error: errorText(err) };
+    market.cards[card.card_id] = { ...emptyCardMarket(), error: errorText(err) };
   }
 }
