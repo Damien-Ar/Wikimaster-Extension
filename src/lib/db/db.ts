@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
-import type { Card, Copy, Family, Price, Pull, QueuedPrice, Rarity, Tag } from './schemas';
+import type { Card, Copy, Family, FriendCard, Price, Pull, QueuedPrice, Rarity, Tag } from './schemas';
 
 export const DB_NAME = 'wikimaster';
 
@@ -11,6 +11,7 @@ export type WikiMasterDB = Dexie & {
   tags: EntityTable<Tag, 'tag_id'>;
   families: EntityTable<Family, 'family_id'>;
   pulls: EntityTable<Pull, 'pull_id'>;
+  friend_cards: Table<FriendCard, [string, string]>;
 };
 
 /**
@@ -88,6 +89,9 @@ export function createDb(name: string = DB_NAME): WikiMasterDB {
   // v9 : suppression de listings. Une carte mise en vente quitte la collection et revient, invendue,
   // avec un nouvel id (la resynchronisation la rattrape) ; rien ne clôturait les ventes, le statut était faux.
   db.version(9).stores({ listings: null });
+
+  // v10 : cartes des amis (propriétaires, refus d'échange, « non échangeable »).
+  db.version(10).stores({ friend_cards: '[friend_id+card_id], card_id' });
   return db;
 }
 

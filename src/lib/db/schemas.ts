@@ -126,3 +126,21 @@ export const pullSchema = z.object({
   pulled_at: timestamp,
 });
 export type Pull = z.infer<typeof pullSchema>;
+
+/** « a refusé » : proposition d'échange refusée (ou posé à la main) ; « non échangeable » : posé à la main. */
+export const friendMarkSchema = z.enum(['refused', 'unavailable']);
+export type FriendMark = z.infer<typeof friendMarkSchema>;
+
+/** Une carte chez un ami (clé [friend_id+card_id]). */
+export const friendCardSchema = z.object({
+  friend_id: id,
+  card_id: id,
+  username: z.string(),
+  rarities: z.array(raritySchema),
+  /** Faux : la dernière lecture de la liste de souhaits ne le donne plus ; la marque est gardée. */
+  owns: z.boolean(),
+  mark: friendMarkSchema.nullable(),
+  /** Dernière décision (date du refus, ou du marquage / démarquage à la main) ; null : jamais marquée. */
+  decided_at: timestamp.nullable(),
+});
+export type FriendCard = z.infer<typeof friendCardSchema>;

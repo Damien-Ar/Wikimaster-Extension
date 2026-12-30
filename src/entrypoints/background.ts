@@ -13,6 +13,7 @@ import { knownWikipediaUrls } from '@/lib/cards/wikipedia';
 import { cardFromSupabaseRow } from '@/lib/cards/supabaseCard';
 import { readWishlistPage, searchCatalog } from '@/lib/cards/catalog';
 import { searchMarket } from '@/lib/families/market';
+import { recordRefusals, setFriendMark } from '@/lib/friends/friends';
 import { getFamilyTagState, setFamilyTag } from '@/lib/families/tags';
 import {
   addCardsToFamily,
@@ -221,7 +222,20 @@ export default defineBackground(() => {
           'lecture du marché impossible',
         );
       case 'trades:seen':
-        return reply(recordTrades(db, message.response), sendResponse, 'lecture des échanges impossible');
+        return reply(
+          recordTrades(db, message.response).then(async (trades) => {
+            if (message.user_id) await recordRefusals(db, trades, message.user_id);
+            return trades;
+          }),
+          sendResponse,
+          'lecture des échanges impossible',
+        );
+      case 'friends:set-mark':
+        return reply(
+          setFriendMark(db, message.friend_id, message.card_id, message.mark).then(() => null),
+          sendResponse,
+          'marquage impossible',
+        );
       case 'trades:prices':
       case 'prices:for-keys':
         return reply(

@@ -140,6 +140,11 @@ Marché : le bouton « Marché des manquantes » remplace la grille par le panne
 choisit quelques mots partagés par les titres (au moins deux cartes par mot, sinon le titre principal de la carte) et lit
 `GET /api/marketplace?page=…&limit=50&sort=recent&q=…` (3 pages au plus par mot, 1 à 2 s entre deux requêtes, arrêt sur limite du site) ;
 une enchère n’est rattachée qu’à la carte de même `card_id`, quelle que soit la rareté vendue. Chaque carte a aussi sa propre recherche.
+Le panneau range les manquantes en trois catégories : « Trouvées sur le marché », « Trouvées chez des amis » (au moins un
+ami ni refusant ni « non échangeable » ; prioritaire sur le marché) et « Ni chez un ami, ni sur le marché » (dont les cartes
+pas encore recherchées). Sous chaque carte : les amis disponibles, les offres, puis les amis qui ne veulent pas l’échanger.
+« Rechercher toutes les manquantes » relit d’abord toute la liste de souhaits (pour savoir quels amis ont les cartes), puis
+cherche sur le marché ; la recherche d’une seule carte n’interroge que le marché.
 Les annonces (prix actuel, vendeur, fin, rareté, brillante) restent en mémoire de l’onglet ; les cartes lues rejoignent `cards`.
 Sur l’accueil, « Rechercher toutes les manquantes » fait la même recherche groupée pour les manquantes de toutes les familles
 (une fois chaque carte, avec ses familles) ; les résultats sont partagés par carte avec les panneaux des familles.
@@ -156,6 +161,19 @@ sont dans aucune famille dans une famille existante (liste déroulante, nom et i
 (« Liste de souhaits » par défaut), via le service worker (`families:load-wishlist`, calcul refait au clic), sans requête au site.
 Code : `src/lib/families/wishlist.ts`, `src/lib/api/user.ts`, `WishlistSyncModal.svelte`, `wishlistAdd.ts`.
 Logique dans `src/lib/families/families.ts` et `src/lib/families/market.ts`.
+
+### Cartes des amis
+
+Sous chaque carte manquante d’une famille (hors mode édition), les amis qui la possèdent, avec pour chacun « L’a »,
+« A refusé (date) » ou « Non échangeable », modifiable à la main. Quand tous sont marqués : « À chercher sur le marché ».
+
+- **Qui a quoi** : champ `friendOwners` de la liste de souhaits, enregistré à chaque lecture (fenêtre « Liste de souhaits »).
+  Une carte hors de la liste de souhaits n’a donc pas d’amis connus, sauf après un refus.
+- **Refus** : à chaque lecture de `/api/trades` sur `/trades`, un échange `declined` que tu as lancé marque les cartes demandées.
+  L’historique du site est incomplet : un refus qui en sort avant ta visite est perdu.
+- **Priorité** : « Non échangeable » n’est jamais remplacé par un refus ; après un changement à la main, seul un refus plus récent compte.
+
+Ces marques n’existent que dans l’extension (table `friend_cards`) et ne sont pas dans l’export des familles.
 
 ### Export / import des familles
 

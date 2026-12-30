@@ -579,6 +579,91 @@ html.wm-families-route main > :not(#wm-families-page) {
   opacity: 0.82;
 }
 
+.wm-family-friends {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  font-size: 0.72rem;
+}
+
+.wm-family-friend {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.wm-family-friend span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.wm-family-friend select {
+  width: 100%;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  padding: 2px 4px;
+}
+
+.wm-family-friend select option {
+  color: #111;
+  background: #fff;
+}
+
+.wm-family-friend[data-mark='refused'] select {
+  border-color: #d97706;
+}
+
+.wm-family-friend[data-mark='unavailable'] {
+  opacity: 0.65;
+}
+
+.wm-family-friends-note {
+  color: #d97706;
+  font-weight: 600;
+}
+
+.wm-family-market-group-title {
+  margin: 8px 0 0;
+  font-family: var(--font-heading);
+  font-size: 13px;
+}
+
+.wm-family-market-group-title span {
+  color: var(--wm-family-faint);
+  font-weight: 400;
+}
+
+.wm-family-market-card .wm-family-friends {
+  padding: 8px 12px;
+}
+
+.wm-family-market-card .wm-family-friend {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wm-family-market-card .wm-family-friend select {
+  width: auto;
+}
+
+.wm-family-market-unwilling {
+  border-top: 1px solid color-mix(in srgb, var(--color-border) 76%, transparent);
+}
+
+.wm-family-market-unwilling > span {
+  display: block;
+  padding: 8px 12px 0;
+  color: var(--wm-family-faint);
+  font-size: 9.5px;
+}
+
 .wm-family-more {
   display: block;
   margin: 22px auto 0;

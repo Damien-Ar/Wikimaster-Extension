@@ -17,8 +17,8 @@ describe('base WikiMasters', () => {
   });
 
   it('crée les tables avec leurs clés et index', () => {
-    expect(db.tables.map((t) => t.name).sort()).toEqual(['cards', 'copies', 'families', 'price_queue', 'prices', 'pulls', 'tags']);
-    expect(db.verno).toBe(9);
+    expect(db.tables.map((t) => t.name).sort()).toEqual(['cards', 'copies', 'families', 'friend_cards', 'price_queue', 'prices', 'pulls', 'tags']);
+    expect(db.verno).toBe(10);
 
     const copies = db.table('copies').schema;
     expect(copies.primKey.name).toBe('copy_id');

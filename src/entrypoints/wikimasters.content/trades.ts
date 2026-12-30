@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { parseUserIdFromCookies } from '@/lib/api/user';
 import type { CardPreviewInfo, Request, Response, Trade, TradePrice, TradePricesResponse } from '@/lib/messages';
 import { PAGE_MESSAGE_SOURCE, type TradesReplayRequest } from '@/lib/market/siteListing';
 import { applySingleSale, badgeView, formatW } from '@/lib/prices/display';
@@ -114,7 +115,7 @@ export function createTradesView() {
   /** Réponse de /api/trades (lue par la page, ou par nous) : cartes enregistrées, échanges gardés en mémoire. */
   function seen(response: unknown) {
     if (isTradesPage()) seenOnPage = true;
-    send<Response<Trade[]>>({ type: 'trades:seen', response })
+    send<Response<Trade[]>>({ type: 'trades:seen', response, user_id: parseUserIdFromCookies(document.cookie) })
       .then((res) => {
         if (!res?.ok) return;
         trades = res.data;

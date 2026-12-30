@@ -1,5 +1,6 @@
 import type { WikiMasterDB } from '../db/db';
 import { familySchema, type Card, type Family, type Price, type Rarity } from '../db/schemas';
+import { friendsByCard, type FriendView } from '../friends/friends';
 import { enqueuePrices, PRIORITY } from '../prices/queue';
 
 /**
@@ -59,6 +60,8 @@ export type FamilyCardView = {
   price: Price | null;
   /** Un (re)chargement du prix est en file. */
   pending: boolean;
+  /** Amis qui possèdent la carte (cartes manquantes seulement). */
+  friends: FriendView[];
 };
 
 export type FamilyDetail = {
@@ -212,6 +215,7 @@ export async function getFamilyDetail(
   const [cards, own] = await Promise.all([cardsById(db, family.card_ids), ownership(db, family.card_ids)]);
   const known = family.card_ids.map((id) => cards.get(id)).filter((c): c is Card => Boolean(c));
   const prices = await pricesOf(db, known, { enqueue, now });
+  const friends = await friendsByCard(db, known.map((c) => c.card_id).filter((id) => statusOf(id, own) === 'missing'));
   const views: FamilyCardView[] = known
     .map((card) => ({
       card,
@@ -220,6 +224,7 @@ export async function getFamilyDetail(
       shiny: own.copies.get(card.card_id)?.shiny ?? 0,
       price: prices.price.get(priceKey(card)) ?? null,
       pending: prices.pending.has(priceKey(card)),
+      friends: friends.get(card.card_id) ?? [],
     }))
     .sort((a, b) => byName(a.card, b.card));
   const count = (s: FamilyCardStatus) => views.filter((v) => v.status === s).length;
@@ -255,6 +260,7 @@ export async function listMissingCards(
   }
   const missing = [...owners.keys()].map((id) => cards.get(id) as Card);
   const prices = await pricesOf(db, missing, { enqueue, now });
+  const friends = await friendsByCard(db, missing.map((c) => c.card_id));
   return missing
     .map((card) => ({
       card,
@@ -263,6 +269,7 @@ export async function listMissingCards(
       shiny: 0,
       price: prices.price.get(priceKey(card)) ?? null,
       pending: prices.pending.has(priceKey(card)),
+      friends: friends.get(card.card_id) ?? [],
       families: owners.get(card.card_id) ?? [],
     }))
     .sort((a, b) => byName(a.card, b.card));

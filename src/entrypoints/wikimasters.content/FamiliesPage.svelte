@@ -8,6 +8,7 @@
   import FamilyNameModal from './FamilyNameModal.svelte';
   import FamilyTagModal from './FamilyTagModal.svelte';
   import FamilyTransferModal from './FamilyTransferModal.svelte';
+  import FriendList from './FriendList.svelte';
   import MarketPanel from './MarketPanel.svelte';
   import WishlistSyncModal from './WishlistSyncModal.svelte';
   import { market, searchAllMissing } from './familyMarket.svelte';
@@ -224,7 +225,10 @@
       </div>
       {#if homeMarket}
         {#if missingAll}
-          <MarketPanel missing={missingAll} scope="all" />
+          {#if actionError}
+            <div class="wm-family-modal-status" data-mode="error">{actionError}</div>
+          {/if}
+          <MarketPanel missing={missingAll} scope="all" onChange={act} />
         {:else}
           <div class="wm-family-detail-empty"><span>Chargement des cartes manquantes…</span></div>
         {/if}
@@ -404,7 +408,7 @@
       {/if}
 
       {#if marketMode && !editing}
-        <MarketPanel missing={detail.cards.filter((c) => c.status === 'missing')} />
+        <MarketPanel missing={detail.cards.filter((c) => c.status === 'missing')} onChange={act} />
       {:else if total}
         <div class="wm-family-filters">
           <button type="button" class:is-active={filter === 'all'} onclick={() => ((filter = 'all'), (shown = CARD_BATCH))}>
@@ -436,6 +440,9 @@
             class:is-cover-card={editing && isCover}
           >
             <FamilyCard {view} />
+            {#if !editing && view.status === 'missing' && view.friends.length}
+              <FriendList cardId={view.card.card_id} friends={view.friends} onChange={act} />
+            {/if}
             {#if editing}
               <div class="wm-family-edit-controls">
                 <button

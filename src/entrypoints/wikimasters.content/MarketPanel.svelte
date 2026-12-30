@@ -3,12 +3,24 @@
   import type { FamilyCardView } from '@/lib/families/families';
   import { offerStatus, type MarketOffer, type OfferStatus } from '@/lib/families/market';
   import { badgeView } from '@/lib/prices/display';
+  import { availableFriends, missingGroup, unwillingFriends, type MissingGroup } from '@/lib/friends/friends';
+  import FriendList from './FriendList.svelte';
   import { emptyCardMarket, market, searchAllMissing, searchOneCard } from './familyMarket.svelte';
 
-  // Panneau « Marché des cartes manquantes » de l'ancienne extension : enchères en cours pour chaque carte manquante.
+  // Panneau « Marché des cartes manquantes » de l'ancienne extension : enchères en cours pour chaque carte manquante,
+  // rangées en trois catégories (chez un ami, sur le marché, ni l'un ni l'autre).
   // scope family : cartes d'une famille ; all : manquantes de toutes les familles (accueil), avec leurs familles.
   type MissingView = FamilyCardView & { families?: { family_id: string; name: string }[] };
-  let { missing, scope = 'family' }: { missing: MissingView[]; scope?: 'family' | 'all' } = $props();
+  let {
+    missing,
+    scope = 'family',
+    onChange,
+  }: {
+    missing: MissingView[];
+    scope?: 'family' | 'all';
+    /** Exécute l'action (marquage d'un ami) puis relit la page. */
+    onChange: (run: () => Promise<unknown>) => void;
+  } = $props();
 
   const OFFERS_SHOWN = 4;
   /** Id du joueur, pour signaler les enchères où il participe ; null si la session n'est pas lisible. */
@@ -17,14 +29,19 @@
   const searched = $derived(missing.filter((c) => market.cards[c.card.card_id]?.searchedAt || market.cards[c.card.card_id]?.loading).length);
   const available = $derived(missing.filter((c) => market.cards[c.card.card_id]?.offers.length).length);
 
-  /** Cartes avec au moins une annonce d'abord, puis ordre alphabétique du nom. */
-  const sorted = $derived(
-    [...missing].sort((a, b) => {
-      const oa = market.cards[a.card.card_id]?.offers.length ? 1 : 0;
-      const ob = market.cards[b.card.card_id]?.offers.length ? 1 : 0;
-      return ob - oa || a.card.name.localeCompare(b.card.name, 'fr', { sensitivity: 'base' });
-    }),
-  );
+  const GROUPS: { key: MissingGroup; title: string }[] = [
+    { key: 'market', title: 'Trouvées sur le marché' },
+    { key: 'friends', title: 'Trouvées chez des amis' },
+    { key: 'none', title: 'Ni chez un ami, ni sur le marché' },
+  ];
+  /** Catégories non vides, cartes par ordre alphabétique. */
+  const groups = $derived.by(() => {
+    const sorted = [...missing].sort((a, b) => a.card.name.localeCompare(b.card.name, 'fr', { sensitivity: 'base' }));
+    return GROUPS.map((group) => ({
+      ...group,
+      cards: sorted.filter((c) => missingGroup(c.friends, market.cards[c.card.card_id]?.offers.length ?? 0) === group.key),
+    })).filter((group) => group.cards.length);
+  });
 
   const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
   const endFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -69,7 +86,8 @@
     <div>
       <h2>{scope === 'all' ? 'Marché des manquantes de toutes les familles' : 'Marché des cartes manquantes'}</h2>
       <p>
-        Cherche une carte par son nom, ou toutes les manquantes d’un coup avec quelques mots partagés par leurs titres.
+        Cherche une carte par son nom sur le marché, ou toutes les manquantes d’un coup : les amis qui les ont
+        (liste de souhaits), puis le marché avec quelques mots partagés par leurs titres.
         Les enchères sont reconnues par carte, quelle que soit la rareté de l’exemplaire vendu.
       </p>
     </div>
@@ -95,18 +113,23 @@
     {/if}
   </div>
 
+  {#if market.friendsError}
+    <div class="wm-family-market-card-status is-error">Les amis n’ont pas pu être relus : {market.friendsError}</div>
+  {/if}
+
   {#if market.myBidsFailed}
     <div class="wm-family-market-card-status is-error">Tes mises n’ont pas pu être lues : les enchères où tu as été dépassé ne sont pas signalées.</div>
   {/if}
 
-  <div class="wm-family-market-groups">
-    {#each sorted as view (view.card.card_id)}
+  {#snippet cardEntry(view: MissingView)}
       {@const card = view.card}
       {@const state = market.cards[card.card_id] ?? emptyCardMarket()}
       <!-- Mes enchères d'abord : jamais cachées sous « Voir autres annonces ». -->
       {@const offers = [...state.offers].sort((a, b) => Number(!!statusOf(b)) - Number(!!statusOf(a)) || byEnd(a, b))}
       {@const joined = offers.some(statusOf)}
       {@const badge = badgeView({ card_id: card.card_id, price: view.price, pending: view.pending }, Date.now())}
+      {@const askable = availableFriends(view.friends)}
+      {@const unwilling = unwillingFriends(view.friends)}
       <article class="wm-family-market-card">
         <div class="wm-family-market-card-head">
           <div class="wm-family-market-thumb">
@@ -146,6 +169,9 @@
             {state.loading ? 'Recherche…' : state.searchedAt ? 'Rechercher à nouveau' : 'Chercher sur le marché'}
           </button>
         </div>
+        {#if askable.length}
+          <FriendList cardId={card.card_id} friends={askable} {onChange} note={false} />
+        {/if}
         {#if state.error}
           <div class="wm-family-market-card-status is-error">Impossible de vérifier cette carte : {state.error}</div>
         {:else if state.searchedAt && !state.loading && !offers.length}
@@ -168,7 +194,21 @@
             {/if}
           </div>
         {/if}
+        {#if unwilling.length}
+          <div class="wm-family-market-unwilling">
+            <span>Ne veulent pas l’échanger</span>
+            <FriendList cardId={card.card_id} friends={unwilling} {onChange} note={false} />
+          </div>
+        {/if}
       </article>
+  {/snippet}
+
+  <div class="wm-family-market-groups">
+    {#each groups as group (group.key)}
+      <h3 class="wm-family-market-group-title">{group.title} <span>({group.cards.length})</span></h3>
+      {#each group.cards as view (view.card.card_id)}
+        {@render cardEntry(view)}
+      {/each}
     {:else}
       <div class="wm-family-market-empty"><strong>Aucune carte manquante</strong><span>{scope === 'all' ? 'Toutes les cartes de tes familles sont possédées.' : 'Toutes les cartes de la famille sont possédées.'}</span></div>
     {/each}

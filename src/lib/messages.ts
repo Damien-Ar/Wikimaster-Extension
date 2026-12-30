@@ -10,6 +10,7 @@ export type { WishlistFamilies, WishlistIntoFamilyResult } from './families/wish
 import type { WishlistFamilyTarget } from './families/wishlist';
 import type { SaleFilter } from './market/sale';
 import type { FamilyTagState } from './families/tags';
+import type { FriendMark } from './db/schemas';
 import type { searchMarket } from './families/market';
 export type MarketSearchResponse = Awaited<ReturnType<typeof searchMarket>>;
 import type { recordListing, recordSiteListing } from './market/sale';
@@ -126,7 +127,9 @@ export type Request =
   /** Une page du marché pour une requête texte (cartes manquantes des familles). Réponse : Response<MarketSearchResponse>. */
   | { type: 'families:market-search'; query: string; page: number }
   /** Réponse de /api/trades lue sur le site : cartes enregistrées dans cards. Réponse : Response<Trade[]>. */
-  | { type: 'trades:seen'; response: unknown }
+  | { type: 'trades:seen'; response: unknown; user_id: string | null }
+  /** Marque ou démarque (null) une carte chez un ami. Réponse : Response<null>. */
+  | { type: 'friends:set-mark'; friend_id: string; card_id: string; mark: FriendMark | null }
   /** Prix des cartes d'échanges ; enqueue : met en file (p1) ceux à charger. Réponse : TradePricesResponse. */
   | { type: 'trades:prices'; requests: PriceRequest[]; enqueue: boolean }
   /** Prix par clé card_id + rareté (« Mes enchères ») ; enqueue : met en file (p1) ceux à charger. Réponse : TradePricesResponse. */

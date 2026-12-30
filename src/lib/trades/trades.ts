@@ -46,6 +46,7 @@ const tradeSchema = z.object({
   recipient_id: z.string().min(1),
   initiator_wikibidous: z.unknown(),
   recipient_wikibidous: z.unknown(),
+  updated_at: text,
   initiator: userSchema,
   recipient: userSchema,
   items: z.array(z.unknown()).nullish().catch(null),
@@ -73,6 +74,8 @@ export type TradeSide = {
 export type Trade = {
   trade_id: string;
   status: string | null;
+  /** Dernier changement (la date du refus pour un échange refusé) ; null si absente ou illisible. */
+  updated_at: number | null;
   initiator: TradeSide;
   recipient: TradeSide;
 };
@@ -145,7 +148,8 @@ export function parseTrades(json: unknown, now: number): { trades: Trade[]; card
       // Rareté du catalogue absente : on le note pour ne pas écraser celle d'une fiche existante.
       if (!c.rarity) guessedRarity.add(cardId);
     }
-    trades.push({ trade_id: t.id, status: t.status ?? null, initiator, recipient });
+    const updated = Date.parse(t.updated_at ?? '');
+    trades.push({ trade_id: t.id, status: t.status ?? null, updated_at: Number.isFinite(updated) ? updated : null, initiator, recipient });
   }
   return { trades, cards: [...cards.values()], guessedRarity };
 }

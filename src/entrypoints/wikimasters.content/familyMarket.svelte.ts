@@ -1,8 +1,9 @@
 import { RateLimitedError } from '@/lib/api/client';
+import { loadWishlist } from '@/lib/families/wishlist';
 import { fetchMyBids } from '@/lib/market/myBids';
 import { cardMarketQueries, MARKET_GAP_MAX_MS, MARKET_GAP_MIN_MS, MARKET_MAX_PAGES, planMarketQueries, type MarketOffer } from '@/lib/families/market';
-import type { MarketSearchResponse } from '@/lib/messages';
-import { errorText, send } from './familiesRoute';
+import type { MarketSearchResponse, WishlistPageOutcome } from '@/lib/messages';
+import { errorText, REFRESH_EVENT, send } from './familiesRoute';
 
 /**
  * Résultats du marché des cartes manquantes, gardés en mémoire par carte le temps de l'onglet
@@ -21,9 +22,11 @@ export type MarketState = {
   myBidIds: ReadonlySet<string>;
   /** La dernière lecture de ces mises a échoué : les « Dépassée » peuvent manquer. */
   myBidsFailed: boolean;
+  /** La dernière lecture des amis (liste de souhaits) a échoué : ils peuvent ne pas être à jour. */
+  friendsError: string | null;
 };
 
-export const market = $state<MarketState>({ cards: {}, running: false, progress: '', error: null, myBidIds: new Set(), myBidsFailed: false });
+export const market = $state<MarketState>({ cards: {}, running: false, progress: '', error: null, myBidIds: new Set(), myBidsFailed: false, friendsError: null });
 
 export const emptyCardMarket = (): CardMarket => ({ loading: false, error: null, offers: [], searchedAt: null });
 
@@ -54,6 +57,30 @@ async function refreshMyBids() {
   }
 }
 
+/**
+ * Relit la liste de souhaits : c'est elle qui dit quels amis ont les cartes (le service worker les enregistre),
+ * puis la page est relue pour les afficher. Un échec n'empêche pas la recherche sur le marché.
+ */
+async function refreshFriends() {
+  market.progress = 'Lecture des amis (liste de souhaits)…';
+  market.friendsError = null;
+  try {
+    await loadWishlist({
+      fetchPage: (page) => send<WishlistPageOutcome>({ type: 'cards:wishlist-page', page }),
+      onProgress: ({ pages, waitingUntil }) => {
+        market.progress = waitingUntil
+          ? 'Lecture des amis : pause imposée par le site…'
+          : `Lecture des amis (liste de souhaits) • ${plural(pages, 'page')}`;
+      },
+    });
+  } catch (err) {
+    market.friendsError = errorText(err);
+  } finally {
+    lastRequestAt = Date.now();
+    window.dispatchEvent(new Event(REFRESH_EVENT));
+  }
+}
+
 /** Toutes les pages (au plus MARKET_MAX_PAGES) d'une requête ; garde les enchères des cartes voulues. */
 async function searchQuery(query: string, wanted: ReadonlySet<string>): Promise<MarketOffer[]> {
   const found = new Map<string, MarketOffer>();
@@ -71,7 +98,10 @@ function setOffers(cardId: string, offers: Iterable<MarketOffer>, now: number) {
 
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`;
 
-/** Recherche groupée : quelques mots partagés couvrent toutes les manquantes (legacy « Rechercher toutes les manquantes »). */
+/**
+ * Recherche groupée : d'abord les amis (liste de souhaits), puis le marché, où quelques mots partagés couvrent
+ * toutes les manquantes (legacy « Rechercher toutes les manquantes »).
+ */
 export async function searchAllMissing(missing: readonly { card_id: string; name: string }[]) {
   if (market.running || !missing.length) return;
   const plan = planMarketQueries(missing);
@@ -82,8 +112,9 @@ export async function searchAllMissing(missing: readonly { card_id: string; name
   for (const id of wanted) delete market.cards[id];
   market.running = true;
   market.error = null;
-  market.progress = `Recherche 0/${plan.length}…`;
   try {
+    await refreshFriends();
+    market.progress = `Recherche 0/${plan.length}…`;
     await refreshMyBids();
     for (const [index, step] of plan.entries()) {
       for (const offer of await searchQuery(step.query, wanted)) {

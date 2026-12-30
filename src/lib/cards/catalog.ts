@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getJson, NotLoggedInError, RateLimitedError, type FetchLike } from '../api/client';
 import type { WikiMasterDB } from '../db/db';
 import { RARITIES, raritySchema, type Card, type Rarity } from '../db/schemas';
+import { parseFriendOwners, recordFriendOwners } from '../friends/friends';
 
 /**
  * Recherche dans le catalogue du site : GET /api/cards?page=…&q=…&rarity=…&sort=name|rarity[&wishlist=1].
@@ -111,7 +112,8 @@ export async function searchCatalog(
 /**
  * Liste de souhaits complète : GET /api/cards?page=…&sort=rarity&wishlist=1, pages lues tant que searchHasMore.
  * En plus des cartes, la réponse donne total, rarityCounts, ownedCardIds et wishlistCardIds ; le reste
- * (friendOwners, friendPendingOfferKeys, summary, q_score…) est ignoré.
+ * friendOwners (amis qui possèdent les cartes) va dans friend_cards ;
+ * le reste (friendPendingOfferKeys, summary, q_score…) est ignoré.
  */
 export function wishlistPath(page: number): string {
   return catalogPath({ query: '', rarities: [], wishlist: true, page, sort: 'rarity' });
@@ -186,5 +188,7 @@ export async function readWishlistPage(
   }
   const { records, ...parsed } = parseWishlistPage(json, page, now);
   if (records.length) await db.cards.bulkPut(records);
+  const owners = parseFriendOwners(json);
+  if (owners) await recordFriendOwners(db, records.map((c) => c.card_id), owners);
   return { status: 'ok', page: parsed };
 }
