@@ -1796,6 +1796,31 @@ html.wm-families-route main > :not(#wm-families-page) {
   font-weight: 850;
 }
 
+.wm-family-market-offer[data-status] {
+  --wm-offer-status: #f87171;
+  box-shadow: inset 3px 0 0 var(--wm-offer-status);
+  background: color-mix(in srgb, var(--wm-offer-status) 7%, transparent);
+}
+
+.wm-family-market-offer[data-status="leading"] {
+  --wm-offer-status: #4ade80;
+}
+
+.wm-family-market-offer[data-status="bid"] {
+  --wm-offer-status: #60a5fa;
+}
+
+.wm-family-market-offer[data-status] .wm-family-market-offer-badges em[data-kind]:not([data-kind="rarity"]) {
+  border-color: color-mix(in srgb, var(--wm-offer-status) 32%, transparent);
+  background: color-mix(in srgb, var(--wm-offer-status) 16%, transparent);
+  color: var(--wm-offer-status);
+}
+
+.wm-family-market-card-head span.wm-family-market-joined {
+  color: #60a5fa;
+  font-weight: 850;
+}
+
 .wm-family-market-arrow {
   color: rgb(167, 139, 250);
   font-size: 13px;

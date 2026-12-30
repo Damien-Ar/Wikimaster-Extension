@@ -1,3 +1,5 @@
+import { RateLimitedError } from '@/lib/api/client';
+import { fetchMyBids } from '@/lib/market/myBids';
 import { cardMarketQueries, MARKET_GAP_MAX_MS, MARKET_GAP_MIN_MS, MARKET_MAX_PAGES, planMarketQueries, type MarketOffer } from '@/lib/families/market';
 import type { MarketSearchResponse } from '@/lib/messages';
 import { errorText, send } from './familiesRoute';
@@ -15,9 +17,13 @@ export type MarketState = {
   running: boolean;
   progress: string;
   error: string | null;
+  /** Enchères en cours où le joueur a misé (ids), relues à chaque recherche. */
+  myBidIds: ReadonlySet<string>;
+  /** La dernière lecture de ces mises a échoué : les « Dépassée » peuvent manquer. */
+  myBidsFailed: boolean;
 };
 
-export const market = $state<MarketState>({ cards: {}, running: false, progress: '', error: null });
+export const market = $state<MarketState>({ cards: {}, running: false, progress: '', error: null, myBidIds: new Set(), myBidsFailed: false });
 
 export const emptyCardMarket = (): CardMarket => ({ loading: false, error: null, offers: [], searchedAt: null });
 
@@ -30,6 +36,21 @@ async function paced<T>(run: () => Promise<T>): Promise<T> {
     return await run();
   } finally {
     lastRequestAt = Date.now();
+  }
+}
+
+/**
+ * Relit les enchères où le joueur a misé : le marché ne donne que le meilleur enchérisseur.
+ * Un échec n'empêche pas la recherche, sauf une limite du site.
+ */
+async function refreshMyBids() {
+  try {
+    const { bids } = await paced(() => fetchMyBids());
+    market.myBidIds = new Set(bids.map((b) => b.id));
+    market.myBidsFailed = false;
+  } catch (err) {
+    if (err instanceof RateLimitedError) throw err;
+    market.myBidsFailed = true;
   }
 }
 
@@ -61,6 +82,7 @@ export async function searchAllMissing(missing: readonly { card_id: string; name
   market.error = null;
   market.progress = `Recherche 0/${plan.length}…`;
   try {
+    await refreshMyBids();
     for (const [index, step] of plan.entries()) {
       for (const offer of await searchQuery(step.query, wanted)) {
         const offers = found.get(offer.card_id) ?? new Map<string, MarketOffer>();
@@ -90,6 +112,7 @@ export async function searchOneCard(card: { card_id: string; name: string }) {
   market.cards[card.card_id] = { ...previous, loading: true, error: null };
   const offers = new Map<string, MarketOffer>();
   try {
+    await refreshMyBids();
     for (const query of cardMarketQueries(card.name)) {
       for (const offer of await searchQuery(query, new Set([card.card_id]))) offers.set(offer.auction_id, offer);
       if (offers.size) break;

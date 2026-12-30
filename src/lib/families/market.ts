@@ -111,6 +111,7 @@ const offerSchema = z.object({
   base_amount: z.coerce.number().nullish(),
   end_at: z.string().nullish(),
   seller: z.object({ username: z.string().nullish() }).nullish(),
+  current_bidder: z.object({ id: z.string().nullish() }).nullish().catch(null),
   card: z.object({ id: z.string().min(1), rarity: raritySchema, is_shiny: z.boolean().nullish() }),
 });
 
@@ -125,6 +126,8 @@ export type MarketOffer = {
   price: number | null;
   end_at: string | null;
   seller: string | null;
+  /** Id du meilleur enchérisseur ; null si personne n'a misé. */
+  bidder_id: string | null;
 };
 
 const finite = (...values: (number | null | undefined)[]) => values.find((v): v is number => typeof v === 'number' && Number.isFinite(v)) ?? null;
@@ -147,10 +150,27 @@ export function parseMarketOffers(json: unknown): { offers: MarketOffer[]; hasMo
       price: finite(a.effective_bid, a.current_bid, a.listing_base_amount, a.base_amount),
       end_at: a.end_at ?? null,
       seller: a.seller?.username ?? null,
+      bidder_id: a.current_bidder?.id ?? null,
     });
   }
   const hasMore = typeof body?.hasMore === 'boolean' ? body.hasMore : raw.length >= MARKET_PAGE_SIZE;
   return { offers, hasMore };
+}
+
+/**
+ * Participation du joueur à une enchère : « leading » s'il est le meilleur enchérisseur, « outbid » s'il a misé
+ * (liste « Mes enchères ») et a été dépassé, « bid » s'il a misé mais que son id est inconnu ; null sinon.
+ */
+export type OfferStatus = 'leading' | 'outbid' | 'bid' | null;
+
+export function offerStatus(
+  offer: Pick<MarketOffer, 'auction_id' | 'bidder_id'>,
+  userId: string | null,
+  myBidIds: ReadonlySet<string>,
+): OfferStatus {
+  if (userId && offer.bidder_id === userId) return 'leading';
+  if (!myBidIds.has(offer.auction_id)) return null;
+  return userId ? 'outbid' : 'bid';
 }
 
 /** Lit une page du marché ; ses cartes rejoignent cards (comme une liste du marché vue sur le site). */

@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { parseUserIdFromCookies } from '@/lib/api/user';
   import type { FamilyCardView } from '@/lib/families/families';
-  import type { MarketOffer } from '@/lib/families/market';
+  import { offerStatus, type MarketOffer, type OfferStatus } from '@/lib/families/market';
   import { badgeView } from '@/lib/prices/display';
   import { emptyCardMarket, market, searchAllMissing, searchOneCard } from './familyMarket.svelte';
 
@@ -10,6 +11,8 @@
   let { missing, scope = 'family' }: { missing: MissingView[]; scope?: 'family' | 'all' } = $props();
 
   const OFFERS_SHOWN = 4;
+  /** Id du joueur, pour signaler les enchères où il participe ; null si la session n'est pas lisible. */
+  const userId = parseUserIdFromCookies(document.cookie);
 
   const searched = $derived(missing.filter((c) => market.cards[c.card.card_id]?.searchedAt || market.cards[c.card.card_id]?.loading).length);
   const available = $derived(missing.filter((c) => market.cards[c.card.card_id]?.offers.length).length);
@@ -29,6 +32,12 @@
     const time = value ? Date.parse(value) : NaN;
     return Number.isFinite(time) ? endFormat.format(time) : '';
   };
+  const statusOf = (offer: MarketOffer) => offerStatus(offer, userId, market.myBidIds);
+  const STATUS_VIEW: Record<NonNullable<OfferStatus>, { label: string; title: string }> = {
+    leading: { label: 'En tête', title: 'Tu es le meilleur enchérisseur' },
+    outbid: { label: 'Dépassée', title: 'Tu as déjà misé sur cette enchère et tu as été dépassé' },
+    bid: { label: 'Déjà misé', title: 'Tu as déjà misé sur cette enchère' },
+  };
   /** Fin la plus proche d'abord (ordre du legacy) ; sans date à la fin. */
   const byEnd = (a: MarketOffer, b: MarketOffer) => {
     const ea = a.end_at ? Date.parse(a.end_at) : NaN;
@@ -40,12 +49,14 @@
 </script>
 
 {#snippet offerLink(offer: MarketOffer)}
-  <a class="wm-family-market-offer" href={`/marketplace/${encodeURIComponent(offer.auction_id)}`} target="_blank" rel="noopener noreferrer">
+  {@const status = statusOf(offer)}
+  <a class="wm-family-market-offer" data-status={status} href={`/marketplace/${encodeURIComponent(offer.auction_id)}`} target="_blank" rel="noopener noreferrer">
     <span class="wm-family-market-offer-copy">
       <strong>{offer.price === null ? 'Voir l’annonce' : `${number.format(offer.price)} W`}</strong>
       <span>{[offer.seller ? `par ${offer.seller}` : '', formatEnd(offer.end_at) ? `fin ${formatEnd(offer.end_at)}` : ''].filter(Boolean).join(' • ')}</span>
     </span>
     <span class="wm-family-market-offer-badges">
+      {#if status}<em data-kind={status} title={STATUS_VIEW[status].title}>{STATUS_VIEW[status].label}</em>{/if}
       <em data-kind="rarity" style:--wm-chip-color={`var(--color-rarity-${offer.rarity.toLowerCase()})`}>{offer.rarity}</em>
       {#if offer.shiny}<em>Shiny</em>{/if}
     </span>
@@ -84,11 +95,17 @@
     {/if}
   </div>
 
+  {#if market.myBidsFailed}
+    <div class="wm-family-market-card-status is-error">Tes mises n’ont pas pu être lues : les enchères où tu as été dépassé ne sont pas signalées.</div>
+  {/if}
+
   <div class="wm-family-market-groups">
     {#each sorted as view (view.card.card_id)}
       {@const card = view.card}
       {@const state = market.cards[card.card_id] ?? emptyCardMarket()}
-      {@const offers = [...state.offers].sort(byEnd)}
+      <!-- Mes enchères d'abord : jamais cachées sous « Voir autres annonces ». -->
+      {@const offers = [...state.offers].sort((a, b) => Number(!!statusOf(b)) - Number(!!statusOf(a)) || byEnd(a, b))}
+      {@const joined = offers.some(statusOf)}
       {@const badge = badgeView({ card_id: card.card_id, price: view.price, pending: view.pending }, Date.now())}
       <article class="wm-family-market-card">
         <div class="wm-family-market-card-head">
@@ -112,6 +129,7 @@
                       : 'Aucune annonce'
                     : 'Pas encore recherchée'}
             </span>
+            {#if joined}<span class="wm-family-market-joined">Tu participes déjà</span>{/if}
             {#if scope === 'all' && view.families?.length}
               <span class="wm-family-market-families" title={view.families.map((f) => f.name).join(', ')}>
                 {view.families.length > 1 ? 'Familles' : 'Famille'} : {view.families.map((f) => f.name).join(', ')}

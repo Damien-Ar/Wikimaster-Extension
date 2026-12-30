@@ -4,6 +4,7 @@ import {
   cardMarketQueries,
   mainTitle,
   marketSearchPath,
+  offerStatus,
   parseMarketOffers,
   planMarketQueries,
   searchMarket,
@@ -51,7 +52,7 @@ describe('marché des cartes manquantes', () => {
   it('lit les enchères actives, leur prix et la page suivante', () => {
     const { offers, hasMore } = parseMarketOffers({
       auctions: [
-        auction('x1', 'a', { current_bid: 150 }),
+        auction('x1', 'a', { current_bid: 150, current_bidder: { id: 'moi', username: 'camhu' } }),
         auction('x2', 'b', { is_shiny: true, snapshot_rarity: null }),
         auction('x3', 'c', { status: 'settled_sold' }),
         { id: 'cassée' },
@@ -60,11 +61,19 @@ describe('marché des cartes manquantes', () => {
     });
     expect(hasMore).toBe(false);
     expect(offers).toEqual([
-      { auction_id: 'x1', card_id: 'a', rarity: 'SR', shiny: false, price: 150, end_at: '2026-12-06T10:00:00Z', seller: 'bob' },
-      { auction_id: 'x2', card_id: 'b', rarity: 'R', shiny: true, price: 120, end_at: '2026-12-06T10:00:00Z', seller: 'bob' },
+      { auction_id: 'x1', card_id: 'a', rarity: 'SR', shiny: false, price: 150, end_at: '2026-12-06T10:00:00Z', seller: 'bob', bidder_id: 'moi' },
+      { auction_id: 'x2', card_id: 'b', rarity: 'R', shiny: true, price: 120, end_at: '2026-12-06T10:00:00Z', seller: 'bob', bidder_id: null },
     ]);
     // Sans hasMore : page pleine = suite possible.
     expect(parseMarketOffers({ auctions: Array.from({ length: 50 }, (_, i) => auction(`y${i}`, 'a')) }).hasMore).toBe(true);
+  });
+
+  it('signale les enchères où le joueur participe', () => {
+    const mine = new Set(['x1']);
+    expect(offerStatus({ auction_id: 'x2', bidder_id: 'moi' }, 'moi', mine)).toBe('leading');
+    expect(offerStatus({ auction_id: 'x1', bidder_id: 'autre' }, 'moi', mine)).toBe('outbid');
+    expect(offerStatus({ auction_id: 'x1', bidder_id: 'autre' }, null, mine)).toBe('bid');
+    expect(offerStatus({ auction_id: 'x2', bidder_id: null }, null, mine)).toBeNull();
   });
 
   describe('recherche', () => {
